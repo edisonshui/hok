@@ -14,6 +14,7 @@ const wallpaper = require("./lib/wallpaper");
 const dictation = require("./lib/dictation");
 const update = require("./lib/update");
 const models = require("./lib/models");
+const TUTOR_INSTRUCTIONS = require("./lib/tutor-instructions");
 
 const APP_NAME = "Hok";   // 學, "learn" in Cantonese (Edison, 11 Nov 2026); it was Obsidian Learning until then
 app.setName(APP_NAME);
@@ -29,7 +30,7 @@ const CONFIG = path.join(app.getPath("userData"), "config.json");
 // The first run under the new name starts from Flash's settings (the vault folder, the theme), so setup does not ask
 // again. Flash keeps its own copy and still runs as before.
 try { const old = path.join(app.getPath("appData"), "Flash", "config.json"); if (!fs.existsSync(CONFIG) && fs.existsSync(old)) { fs.mkdirSync(path.dirname(CONFIG), { recursive: true }); fs.copyFileSync(old, CONFIG); } } catch {}
-const DEFAULTS = { vault: null, host: "claude", model: "sonnet", codexModel: "sol", theme: "system", sidebar: true, sidebarMode: "full", panel: true, panelWidth: 400 };
+const DEFAULTS = { vault: null, host: "claude", model: "sonnet", codexModel: "sol", theme: "system", sidebar: true, sidebarMode: "full", panel: true, panelWidth: 400, instructions: "short" };
 let config = { ...DEFAULTS };
 try { config = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(CONFIG, "utf8")) }; } catch { /* first run */ }
 function saveConfig() {
@@ -162,10 +163,28 @@ ipcMain.handle("models:list", (_e, host) => modelList(host === "codex" ? "codex"
 // and one local server were about 7k tokens a call (measured 18 Nov). --strict-mcp-config drops claude.ai connectors
 // too (measured). Codex: its ChatGPT apps, under 1k tokens (measured).
 const leanArgs = () => (config.host === "codex" ? ["-c", "features.apps=false"] : ["--strict-mcp-config"]);
+// The tutor's built-in instructions (28 Nov, lib/tutor-instructions.js): Claude Code starts with the short set unless
+// Settings > Tutor > Instructions is on "Claude Code's own". They go in a file, not on the command line, because cmd.exe
+// cannot carry their line breaks; and the file lives outside the app, because the tutor cannot read inside app.asar.
+function instructionArgs() {
+  if (config.host === "codex" || config.instructions === "full") return [];
+  const file = path.join(app.getPath("userData"), "tutor-instructions.md");
+  try {
+    if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") !== TUTOR_INSTRUCTIONS) fs.writeFileSync(file, TUTOR_INSTRUCTIONS);
+  } catch { return []; }   // no file, so Claude Code's own instructions: the lesson still runs
+  return ["--system-prompt-file", quote(file)];
+}
+// The vault's tutor-model mod (28 Nov, .claude/mods/tutor-model): Opus for a turn that grades code or follows two misses,
+// Haiku to end or close a session, the learner's own model otherwise. Claude Code only; a vault without it runs as before.
+function modArgs() {
+  if (config.host === "codex" || !config.vault) return [];
+  const dir = path.join(config.vault, ".claude", "mods", "tutor-model");
+  return fs.existsSync(path.join(dir, ".claude-plugin", "plugin.json")) ? ["--plugin-dir", quote(dir)] : [];
+}
 function startTerminal({ cols, rows, prompt }) {
   if (term) return { running: true };
   if (!pty) pty = require("node-pty");
-  const command = [config.host, ...modelArgs(), ...leanArgs(), ...(prompt ? [quote(prompt)] : [])].join(" ");
+  const command = [config.host, ...modelArgs(), ...leanArgs(), ...instructionArgs(), ...modArgs(), ...(prompt ? [quote(prompt)] : [])].join(" ");
   const run = tutorCommand(command);
   term = pty.spawn(run.file, run.verbatim ? run.args.join(" ") : run.args, {   // node-pty passes a string to Windows as it is
     name: "xterm-256color",
