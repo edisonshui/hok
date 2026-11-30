@@ -48,7 +48,10 @@ function make({ BrowserWindow, userData, onStatus }) {
     try { manifest = JSON.parse(fs.readFileSync(path.join(AERIALS, "manifest/entries.json"), "utf8")).assets || []; } catch { manifest = []; }
     return manifest;
   }
-  const aerial = (id) => aerialEntries().find((a) => a.id === id) || null;
+  // A new Mac has no Aerials list until its own wallpaper settings fetch one (an empty manifest folder in a fresh
+  // macOS 26 VM, 24 Nov 2026), so the picks carry their Apple links too, copied from a Mac's list.
+  const pick = (id) => { const p = PICKS.find((x) => x.id === id); return p && p.video ? { id, accessibilityLabel: p.name, "url-4K-SDR-240FPS": p.video, previewImage: p.thumb } : null; };
+  const aerial = (id) => aerialEntries().find((a) => a.id === id) || pick(id);
   const localAerial = (id) => { const f = path.join(AERIALS, "videos", `${id}.mov`); return exists(f) ? f : null; };
 
   // The moving Mac wallpapers macOS ships with: a folder per wallpaper holding one .mov, or a Light and a Dark one.
@@ -178,8 +181,17 @@ function make({ BrowserWindow, userData, onStatus }) {
     return copies();
   }
 
-  // The choices Settings offers. Thumbnails are files already on this Mac.
-  const aerialThumb = (id) => { const f = path.join(AERIALS, "thumbnails", `${id}.png`); return exists(f) ? f : null; };
+  // The choices Settings and the first run offer. Thumbnails are files on this Mac, or the copies fetchThumbs made.
+  const thumbCopy = (id) => path.join(CACHE, `thumb-${id}.png`);
+  const aerialThumb = (id) => { const f = path.join(AERIALS, "thumbnails", `${id}.png`); return exists(f) ? f : exists(thumbCopy(id)) ? thumbCopy(id) : null; };
+  // The previews a new Mac lacks, fetched once from Apple's server (about 130 KB each) with macOS's own curl, which
+  // trusts Apple's certificate authority as Chromium does not. A tile still blank after four seconds stays blank.
+  async function fetchThumbs() {
+    const want = PICKS.filter((p) => p.thumb && !aerialThumb(p.id));
+    if (!want.length) return;
+    const one = (p) => run("/usr/bin/curl", ["-fsSL", "--max-time", "15", "-o", thumbCopy(p.id) + ".part", p.thumb]).then((ok) => { if (ok !== null) try { fs.renameSync(thumbCopy(p.id) + ".part", thumbCopy(p.id)); } catch {} });
+    await Promise.race([Promise.all(want.map(one)), new Promise((r) => setTimeout(r, 4000))]);
+  }
   // what "Your desktop" and "A photo" look like right now, for their tiles
   async function thumbOf(choice) {
     if (!choice) return null;
@@ -189,6 +201,7 @@ function make({ BrowserWindow, userData, onStatus }) {
     return null;
   }
   async function catalog(current) {
+    await fetchThumbs();
     const thumb = aerialThumb;
     return {
       desktopThumb: await desktopPicture().then(thumbOf).catch(() => null),

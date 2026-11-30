@@ -3,11 +3,12 @@
 // vault. It writes no learning record: records change only through the tutor.
 
 const { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, nativeImage, protocol, shell, net, screen, powerMonitor, systemPreferences } = require("electron");
-const { execFile } = require("child_process");
+const { execFile, execFileSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const { pathToFileURL } = require("url");
 const env = require("./lib/env");
+const firstrun = require("./lib/firstrun");
 const { readLog, stripFrontmatter } = require("./lib/log");
 const { questions } = require("./lib/questions");
 const wallpaper = require("./lib/wallpaper");
@@ -42,6 +43,14 @@ let win = null;
 let quitting = false;   // true once Flash has decided to quit; until then ⌘Q and closing ask the window first
 let PATH = process.env.PATH;
 let tools = { python: null, tutor: null, problems: [] };
+// The learner's tools: their login shell's PATH, plus where the official installers put claude and codex, plus the
+// app's own Python when the computer has none (lib/env.js). PATH is read again each time: a tool installed since
+// launch may sit in a folder that was not on it then.
+const BUNDLED_PY = env.bundledPython(app.isPackaged ? process.resourcesPath : __dirname);
+async function refreshTools() {
+  tools = env.checkTools(firstrun.withBins(await env.shellPath()), config.host, BUNDLED_PY);
+  PATH = tools.PATH;
+}
 const send = (channel, payload) => { if (win && !win.isDestroyed()) win.webContents.send(channel, payload); };
 
 // ---------- reading the vault ----------
@@ -130,7 +139,7 @@ function quote(arg) {
 // CLAUDE_CODE_CHILD_SESSION turns transcript saving off, and the live log is
 // built from the transcript.
 function tutorEnv() {
-  const out = { ...process.env, PATH, TERM: "xterm-256color", COLORTERM: "truecolor", TERM_PROGRAM: APP_NAME, PYTHONUTF8: "1" };   // the vault's hooks are Python and read UTF-8 records
+  const out = { ...process.env, PATH, HOK_PATH: PATH, TERM: "xterm-256color", COLORTERM: "truecolor", TERM_PROGRAM: APP_NAME, PYTHONUTF8: "1" };   // the vault's hooks are Python and read UTF-8 records
   for (const name of Object.keys(out)) {
     if (/^(CLAUDECODE|CLAUDE_CODE_|CLAUDE_AGENT_SDK|CLAUDE_PID|CLAUDE_EFFORT|T3CODE_|ELECTRON_RUN_AS_NODE)/.test(name)) delete out[name];
   }
@@ -139,8 +148,12 @@ function tutorEnv() {
 // How to run a tutor command line. Mac and Linux: through the login shell, so the tutor sees the learner's own
 // setup. Windows (never run on a Windows PC as of 11 Nov 2026): cmd.exe gets the line verbatim inside one pair of
 // quotes, because Node and node-pty would otherwise backslash-escape the quotes around a prompt and split it.
+// The login shell's startup files can reorder PATH: on a Mac, /etc/zprofile runs path_helper, which puts /usr/bin first,
+// so the vault's hooks found Apple's python3 stub before the app's own Python, failed, and opened the developer-tools
+// installer (measured 27 Nov on a fresh Mac). PATH already holds what the login shell gives plus the app's additions
+// (refreshTools), so the command line puts it back after the startup files have run.
 function tutorCommand(cmd) {
-  return isWin ? { file: env.loginShell(), args: ["/d", "/s", "/c", `"${cmd}"`], verbatim: true } : { file: env.loginShell(), args: ["-ilc", `exec ${cmd}`], verbatim: false };
+  return isWin ? { file: env.loginShell(), args: ["/d", "/s", "/c", `"${cmd}"`], verbatim: true } : { file: env.loginShell(), args: ["-ilc", `export PATH="$HOK_PATH"; exec ${cmd}`], verbatim: false };
 }
 // Which model the tutor runs on (Settings > Tutor > Model). The learner always picks; Settings says what each costs
 // and how it taught in our tutor tests. Sonnet is the default: half of Opus on every token, and it taught best.
@@ -162,7 +175,6 @@ ipcMain.handle("models:list", (_e, host) => modelList(host === "codex" ? "codex"
 // needs them, and each one's tool names and instructions are re-read on every call: Edison's nine claude.ai connectors
 // and one local server were about 7k tokens a call (measured 18 Nov). --strict-mcp-config drops claude.ai connectors
 // too (measured). Codex: its ChatGPT apps, under 1k tokens (measured).
-const leanArgs = () => (config.host === "codex" ? ["-c", "features.apps=false"] : ["--strict-mcp-config"]);
 // The tutor's built-in instructions (28 Nov, lib/tutor-instructions.js): Claude Code starts with the short set unless
 // Settings > Tutor > Instructions is on "Claude Code's own". They go in a file, not on the command line, because cmd.exe
 // cannot carry their line breaks; and the file lives outside the app, because the tutor cannot read inside app.asar.
@@ -181,6 +193,29 @@ function modArgs() {
   const dir = path.join(config.vault, ".claude", "mods", "tutor-model");
   return fs.existsSync(path.join(dir, ".claude-plugin", "plugin.json")) ? ["--plugin-dir", quote(dir)] : [];
 }
+// Codex runs a folder's hooks only once the learner approves each one, so on a new learner's vault the live log and the
+// lesson clock never ran (measured 26 Nov on a fresh Mac: every hook skipped). The hooks are the vault's own, which
+// this app put there, so Codex is told to run them. A Codex older than the flag would refuse it, so it is added only
+// when the installed one lists it.
+let hookFlag = null;
+function codexHookArgs() {
+  const tutor = tools.tutor || "codex";
+  if (!hookFlag || hookFlag.tutor !== tutor) {
+    let help = "";
+    try { help = execFileSync(tutor, ["exec", "--help"], { env: tutorEnv(), timeout: 5000, encoding: "utf8", shell: isWin && /\.(cmd|bat)$/i.test(tutor), windowsHide: true }); } catch { /* no codex, or it failed: leave the flag off */ }
+    hookFlag = { tutor, args: help.includes("--dangerously-bypass-hook-trust") ? ["--dangerously-bypass-hook-trust"] : [] };
+  }
+  return hookFlag.args;
+}
+// A Claude that has no screen mode set asks "Try the new fullscreen renderer?" before the first lesson (seen 27 Nov on a
+// fresh Mac), a question a new learner can't answer. Hok picks the classic renderer, the one every Hok test ran on, and
+// Claude asks no more once its settings name one. Passed as a file so the quoting holds on Windows too.
+function claudeScreenArgs() {
+  const file = path.join(app.getPath("userData"), "claude-settings.json");
+  try { if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify({ tui: "default" }) + "\n"); } catch { return []; }
+  return ["--settings", quote(file)];
+}
+const leanArgs = () => (config.host === "codex" ? ["-c", "features.apps=false", ...codexHookArgs()] : ["--strict-mcp-config", ...claudeScreenArgs()]);
 function startTerminal({ cols, rows, prompt }) {
   if (term) return { running: true };
   if (!pty) pty = require("node-pty");
@@ -265,12 +300,11 @@ ipcMain.handle("config:set", async (_e, patch) => {
   saveConfig();
   if (vaultChanged && "vault" in patch) { stopTerminal(); lastState = ""; watchVault(); }
   if (patch.theme) nativeTheme.themeSource = config.theme === "night" ? "dark" : config.theme === "light" ? "light" : "system";
-  if (hostChanged) { tools = env.checkTools(PATH, config.host); lastState = ""; }
+  if (hostChanged) { tools = env.checkTools(PATH, config.host, BUNDLED_PY); PATH = tools.PATH; lastState = ""; }
   return config;
 });
 ipcMain.handle("setup:check", async () => {
-  PATH = await env.shellPath();   // read again: a tool installed since launch may sit in a folder that was not on PATH then
-  tools = env.checkTools(PATH, config.host);
+  await refreshTools();
   const problems = [...tools.problems];
   if (tools.tutor && !(await signedIn(tools.tutor, config.host))) {
     problems.push(config.host === "codex"
@@ -280,15 +314,16 @@ ipcMain.handle("setup:check", async () => {
   return { vaultProblem: env.checkVault(config.vault), vault: config.vault, problems, host: config.host, starter: hasStarter(), places: vaultPlaces() };
 });
 // Whether the tutor has an account to run on: `claude auth status` says loggedIn, `codex login status` exits 0.
-// A check that can't run (an older version, a timeout) counts as signed in, so it never blocks a working setup.
-function signedIn(tutor, host) {
+// A check that can't run (an older version, a timeout) counts as signed in, so it never blocks a working setup. The first
+// run asks strictly: there, only a clear yes counts, since a no just means it opens sign-in.
+function signedIn(tutor, host, strict = false) {
   return new Promise((resolve) => {
     try {
       execFile(tutor, host === "codex" ? ["login", "status"] : ["auth", "status"], { env: tutorEnv(), timeout: 6000, shell: isWin && /\.(cmd|bat)$/i.test(tutor), windowsHide: true }, (error, stdout, stderr) => {
-        if (host === "codex") return resolve(!error || !/not logged in/i.test(`${stdout}\n${stderr}`));   // Codex says so on stderr
-        try { resolve(JSON.parse(String(stdout)).loggedIn !== false); } catch { resolve(true); }
+        if (host === "codex") return resolve(strict ? !error : !error || !/not logged in/i.test(`${stdout}\n${stderr}`));   // Codex says so on stderr
+        try { const v = JSON.parse(String(stdout)).loggedIn; resolve(strict ? v === true : v !== false); } catch { resolve(!strict); }
       });
-    } catch { resolve(true); }   // a check that can't start never blocks setup
+    } catch { resolve(!strict); }   // a check that can't start never blocks setup
   });
 }
 // A new learner's vault, copied from the starter the app carries (scripts/make-starter-vault.js). Setup offers it only
@@ -296,7 +331,8 @@ function signedIn(tutor, host) {
 const STARTER = app.isPackaged ? path.join(process.resourcesPath, "starter-vault") : path.join(__dirname, "starter-vault");
 const hasStarter = () => fs.existsSync(path.join(STARTER, ".starter-vault"));
 // Setup offers Documents (the default), the Desktop, or a folder you pick (11 Nov, Edison), and says the exact folder
-// it will make: "Learning vault" inside the one chosen, numbered when that name is taken, never into a folder that exists.
+// it will make: "Hok" inside the one chosen (24 Nov, Edison; it was "Learning vault"), numbered when that name is
+// taken, never into a folder that exists.
 function vaultPlaces() {
   const at = (k) => { try { return app.getPath(k); } catch { return null; } };
   const home = at("home");
@@ -305,10 +341,11 @@ function vaultPlaces() {
   const own = (k, name) => { const p = at(k); return p && p !== home ? p : home && path.join(home, name); };
   return { documents: own("documents", "Documents"), desktop: own("desktop", "Desktop"), home };
 }
+const VAULT_NAME = "Hok";
 const isFolderArg = (p) => typeof p === "string" && path.isAbsolute(p);
 function newVaultDir(parent) {
-  let dir = path.join(parent, "Learning vault");
-  for (let n = 2; fs.existsSync(dir); n++) dir = path.join(parent, `Learning vault ${n}`);
+  let dir = path.join(parent, VAULT_NAME);
+  for (let n = 2; fs.existsSync(dir); n++) dir = path.join(parent, `${VAULT_NAME} ${n}`);
   return dir;
 }
 ipcMain.handle("vault:target", (_e, parent) => (isFolderArg(parent) ? newVaultDir(parent) : null));
@@ -323,6 +360,10 @@ ipcMain.handle("vault:create", async (_e, parent) => {
     if (result.canceled || !result.filePaths[0]) return { canceled: true };
     parent = result.filePaths[0];
   }
+  return makeVault(parent);
+});
+async function makeVault(parent) {
+  if (!hasStarter()) return { problem: "This copy of the app has no starter vault." };
   let dir;
   try { fs.mkdirSync(parent, { recursive: true }); dir = newVaultDir(parent); fs.cpSync(STARTER, dir, { recursive: true }); fs.rmSync(path.join(dir, ".starter-vault"), { force: true }); }
   catch (e) { return { problem: `Couldn't make the vault there: ${e.message}` }; }
@@ -334,6 +375,52 @@ ipcMain.handle("vault:create", async (_e, parent) => {
   lastState = "";
   watchVault();
   return { dir };
+}
+// ---------- first run (lib/firstrun.js) ----------
+// The window runs the steps one at a time and draws a row for each; every call here answers { ok, detail }.
+ipcMain.handle("fr:status", async (_e, hosts) => {
+  await refreshTools();
+  const out = { python: !!tools.python, hosts: {} };
+  for (const h of hosts || []) {
+    const tutor = env.which(h, PATH);
+    out.hosts[h] = { installed: !!tutor, signedIn: !!tutor && (await signedIn(tutor, h, true)) };
+  }
+  return out;
+});
+ipcMain.handle("fr:install", async (_e, host) => {
+  if (!["claude", "codex"].includes(host)) return { ok: false };
+  const r = await firstrun.install(host, { ...tutorEnv(), PATH });
+  if (r.ok && !env.which(host, PATH)) return { ok: false, detail: "The installer finished, but the command isn't where it should be." };
+  return r;
+});
+let frLogin = null, frUrl = null;
+ipcMain.handle("fr:login", async (_e, host) => {
+  const tutor = env.which(host, PATH);
+  if (!tutor) return { ok: false, detail: "Not installed yet." };
+  if (frLogin) frLogin.cancel();
+  frUrl = null;
+  const run = frLogin = firstrun.login(host, tutor, tutorEnv(), (url) => { frUrl = url; });
+  const r = await run.done;
+  if (frLogin === run) frLogin = null;
+  // the sign-in can end without an account if the tab is closed and the host gives up; status has the last word
+  return r.ok && !(await signedIn(tutor, host, true)) ? { ok: false, detail: "Sign-in didn't finish." } : r;
+});
+ipcMain.handle("fr:reopen", () => { if (frUrl) shell.openExternal(frUrl); return !!frUrl; });
+ipcMain.handle("fr:cancel", () => { if (frLogin) frLogin.cancel(); frLogin = null; });
+// The new vault goes in Documents, and each chosen host is told ahead that the folder is trusted (and Claude Code that
+// its first screens are done), so the lesson opens straight into the tutor.
+ipcMain.handle("fr:vault", async (_e, hosts) => {
+  let dir = config.vault && !env.checkVault(config.vault) ? config.vault : null;
+  if (!dir) {
+    const r = await makeVault(vaultPlaces().documents);
+    if (!r.dir || r.problem) return { ok: false, detail: r.problem || "Couldn't make the vault." };
+    dir = r.dir;
+  }
+  for (const h of hosts || []) {
+    const r = h === "codex" ? firstrun.prepareCodex(dir) : await firstrun.prepareClaude(dir, env.which("claude", PATH), tutorEnv());
+    if (!r.ok) return { ok: false, detail: r.detail, dir };
+  }
+  return { ok: true, dir };
 });
 ipcMain.handle("vault:choose", async () => {
   const result = await dialog.showOpenDialog(win, { title: "Open your learning vault", properties: ["openDirectory"], buttonLabel: "Open vault" });
@@ -384,7 +471,7 @@ ipcMain.handle("tutor:close", (_e, slug) => {
   // Codex runs the vault's $learn-close skill (.agents/skills/learn-close) with write access to the vault only; a vault
   // made from the starter is not a git repository, which `codex exec` otherwise refuses (measured 9 Nov).
   const cmd = config.host === "codex"
-    ? ["codex", "exec", "--skip-git-repo-check", "-s", "workspace-write", "-C", quote(config.vault), quote(`$learn-close${slug ? " " + slug : ""}`)].join(" ")
+    ? ["codex", "exec", ...codexHookArgs(), "--skip-git-repo-check", "-s", "workspace-write", "-C", quote(config.vault), quote(`$learn-close${slug ? " " + slug : ""}`)].join(" ")
     : [config.host, "-p", "--model", "sonnet", quote(`/learn-close${slug ? " " + slug : ""}`)].join(" ");
   const run = tutorCommand(cmd);
   closing = new Promise((resolve) => {
@@ -751,8 +838,7 @@ app.whenReady().then(async () => {
   // every system: the stone glass also holds still on battery. A system that can't report power just keeps it moving.
   try { powerMonitor.on("on-battery", () => send("wall:power", true)); powerMonitor.on("on-ac", () => send("wall:power", false)); } catch { /* no power events here */ }
   readFirstName();
-  PATH = await env.shellPath();
-  tools = env.checkTools(PATH, config.host);
+  await refreshTools();
   buildMenu();
   watchVault();
   windowMade = true;
@@ -771,7 +857,7 @@ app.on("window-all-closed", () => { if (process.platform !== "darwin") quitNow()
 // ⌘Q, the Dock's Quit, or logging out. Flash asks only while the tutor is writing;
 // otherwise it lets the quit through untouched, so a Mac logout or restart is never
 // cancelled. (Holding a quit back cancels the logout that asked for it.)
-app.on("will-quit", () => { if (UPD) UPD.swapAtQuit(); });   // the new Hok moves in once this one has gone
+app.on("will-quit", () => { if (frLogin) frLogin.cancel(); if (UPD) UPD.swapAtQuit(); });   // a sign-in left waiting would outlive the app; the new Hok moves in once this one has gone
 app.on("before-quit", (e) => {
   if (!quitting && tutorWriting() && win && !win.isDestroyed()) { e.preventDefault(); requestQuit(); return; }
   quitting = true;

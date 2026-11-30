@@ -51,12 +51,29 @@ function pythonRuns(file, PATH) {
   } catch { return false; }
 }
 
-// Each missing piece names what is missing and how to install it.
-function checkTools(PATH, host) {
+// Apple's /usr/bin/python3 and /usr/bin/git are placeholders until the developer tools are installed, and running
+// one opens Apple's "install the command line developer tools" window. Without the tools they are never tried.
+function macStub(file) {
+  if (process.platform !== "darwin" || !/^\/usr\/bin\//.test(file)) return false;
+  try { execFileSync("/usr/bin/xcode-select", ["-p"], { stdio: "ignore", timeout: 5000 }); return false; } catch { return true; }
+}
+
+// The Python the app carries (scripts/vendor-python.js), used when the computer has no working one of its own: the
+// learner's own Python wins, since their vault's hooks may use packages they installed.
+function bundledPython(resources) {
+  const dir = path.join(resources || "", "python", `${process.platform}-${process.arch}`);
+  const bin = isWin ? dir : path.join(dir, "bin");
+  return fs.existsSync(path.join(bin, isWin ? "python3.exe" : "python3")) ? bin : null;
+}
+
+// Each missing piece names what is missing and how to install it. With a bundled Python found, PATH comes back with
+// its folder first, so the tutor's hooks (which run python3) find it too.
+function checkTools(PATH, host, bundled) {
   const problems = [];
   // A file named python3 is not enough: a fresh Mac has a stub that only opens Apple's installer, and Windows has a
   // Store alias that opens the Store. Python counts once it runs and is 3.8 or newer (what the vault's hooks need).
-  const python = ["python3", "python"].map((n) => which(n, PATH)).find((f) => f && pythonRuns(f, PATH)) || null;
+  let python = ["python3", "python"].map((n) => which(n, PATH)).find((f) => f && !macStub(f) && pythonRuns(f, PATH)) || null;
+  if (!python && bundled) { PATH = [bundled, PATH].join(path.delimiter); python = which("python3", PATH); }
   if (!python) {
     problems.push({
       what: "Python 3 is not installed",
@@ -75,7 +92,7 @@ function checkTools(PATH, host) {
         : "Install Claude Code from claude.com/claude-code, run claude once in a terminal and sign in, then click Check again.",
     });
   }
-  return { python, tutor, problems };
+  return { python, tutor, problems, PATH };
 }
 
 // A folder is a vault if it holds the records and the status script.
@@ -88,4 +105,4 @@ function checkVault(dir) {
   return null;
 }
 
-module.exports = { shellPath, which, checkTools, checkVault, loginShell };
+module.exports = { shellPath, which, checkTools, checkVault, loginShell, bundledPython };

@@ -1551,3 +1551,71 @@ html.glass .ask-sel:hover{background:linear-gradient(var(--color-selected),var(-
 .ask-quote .q-t{flex:1;min-width:0;border-left:2px solid color-mix(in srgb,var(--color-ink-3) 55%,transparent);padding-left:10px;font:var(--type-ui);color:var(--color-ink-2);white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ask-quote .icon-btn{width:24px;height:24px;flex:none;margin:-3px -4px 0 0}
 .bubble .said{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;border-left:2px solid color-mix(in srgb,var(--color-ink-3) 55%,transparent);padding-left:10px;margin:2px 0 6px;color:var(--color-ink-2);font-size:14px;line-height:21px}
+
+/* first run (24 Nov 2026, round 4): onboarding like the Mac's own setup. One centred step per screen under a
+   four-part progress line; the plans are two frosted rows like Home's field, ticked with an ink box; the steps sit on
+   one frosted card, each marked with a check, the tutor's spinner, or an empty ring. */
+.first-run{position:relative}
+.first-run .fr-progress{position:absolute;top:26px;left:50%;translate:-50% 0;display:flex;gap:6px}
+.first-run .fr-progress i{width:30px;height:3px;border-radius:2px;background:color-mix(in srgb,var(--color-ink) 14%,transparent);transition:background var(--duration-base) var(--ease-out)}
+.first-run .fr-progress i.on{background:var(--color-ink)}
+.first-run .fr-col{width:min(520px,calc(100% - 96px));margin:0 auto;padding-bottom:56px;text-align:center}
+.first-run .fr-head{font:600 32px/1.15 var(--font-sans);letter-spacing:-.02em;color:var(--color-ink);text-wrap:balance}
+.first-run .fr-sub{margin:10px auto 0;max-width:440px;font:400 15px/22px var(--font-sans);color:var(--color-ink-2);text-wrap:pretty}
+.first-run .fr-go{display:flex;justify-content:center;margin:30px 0 0}
+.first-run .fr-go .btn{height:40px;min-width:180px;padding:0 22px;font-size:13.5px}
+.first-run .fr-cap{margin-top:12px;font:400 12.5px/16px var(--font-sans);color:var(--color-ink-3)}
+.first-run .fr-open{margin:14px auto 0}
+.first-run .fr-pick{display:grid;gap:10px;margin:30px 0 0;text-align:left}
+.first-run .fr-opt{display:flex;align-items:center;gap:12px;height:56px;padding:0 18px 0 20px;border-radius:14px;background:var(--color-surface);border:1px solid var(--color-line-strong);text-align:left;transition:box-shadow var(--duration-fast) var(--ease-out),transform 160ms cubic-bezier(.23,1,.32,1)}
+.first-run .fr-opt:active{transform:scale(.99)}
+.first-run .fr-opt .fr-n{font:600 15px/22px var(--font-sans);color:var(--color-ink)}
+.first-run .fr-opt .fr-d{font:400 13.5px/18px var(--font-sans);color:var(--color-ink-3)}
+.first-run .fr-box{margin-left:auto;width:20px;height:20px;border-radius:6px;display:grid;place-items:center;box-shadow:inset 0 0 0 1.5px var(--color-untaught);color:var(--color-surface);flex:none}
+.first-run .fr-opt.on .fr-box{background:var(--color-action);box-shadow:none}
+.first-run .fr-opt.on .fr-box svg.i{color:var(--color-surface)}
+/* the wallpapers are Settings' own tiles, four across in a wider column */
+.first-run.fr-wall .fr-col{width:min(620px,calc(100% - 96px))}
+.first-run .fr-walls{margin:30px 0 0;gap:14px 12px;text-align:left}
+.first-run .fr-walls .wall-opt{transition:transform 160ms cubic-bezier(.23,1,.32,1)}
+.first-run .fr-walls .wall-opt:active{transform:scale(.97)}
+.first-run .fr-walls .wt{border-radius:10px}
+.first-run .fr-walls .wall-opt.on .wl{color:var(--color-ink);font-weight:600}
+/* the stones are Settings' own tiles, a little larger: this is the one time a learner meets them */
+.first-run .fr-stones{max-width:440px;margin:30px auto 0;gap:16px 10px}
+.first-run .fr-stones .st-tile{width:68px;height:68px;border-radius:16px}
+.first-run .fr-stones .stone img{left:-8px;top:-8px;width:84px;height:84px}
+.first-run .fr-stones .stone{transition:transform 160ms cubic-bezier(.23,1,.32,1)}
+.first-run .fr-stones .stone:active{transform:scale(.97)}
+.first-run .fr-status{display:flex;align-items:center;justify-content:center;gap:8px;min-height:20px;margin-top:24px;font:400 13px/18px var(--font-sans);color:var(--color-ink-2)}
+.first-run .fr-card{margin:30px 0 0;padding:2px 0;text-align:left;border-radius:14px;background:var(--color-surface);border:1px solid var(--color-line-strong)}
+.first-run .fr-row{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 14px 0 18px}
+.first-run .fr-row+.fr-row{border-top:1px solid var(--color-line)}
+.first-run .fr-row .fr-n{font:600 14px/20px var(--font-sans);color:var(--color-ink);white-space:nowrap}
+.first-run .fr-row .fr-d{flex:1;min-width:0;text-align:right;font:400 13px/18px var(--font-sans);color:var(--color-ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.first-run .fr-row .pill{flex:none}
+.first-run .fr-next .fr-n{font-weight:400;color:var(--color-ink-3)}
+.first-run .fr-fail .fr-d{color:var(--color-ink-2)}
+.first-run .fr-mark{width:18px;height:18px;flex:none;display:grid;place-items:center;color:var(--color-ink)}
+.first-run .fr-mark svg.i{width:17px;height:17px;stroke-width:2.2}
+.first-run .fr-mark .spin{width:13px;height:13px;border-radius:50%;border:1.7px solid currentColor;border-right-color:transparent;animation:spin .9s linear infinite}
+.first-run .fr-mark.next::before{content:"";width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--color-untaught)}
+.first-run .fr-mark.fail{border-radius:50%;background:var(--color-coral);color:var(--color-surface);font:700 12px/18px var(--font-sans);text-align:center}
+html.glass .first-run .fr-opt,html.glass .first-run .fr-card{background:var(--glass-field);border-color:transparent;background-clip:padding-box;box-shadow:inset 0 1px 0 var(--glass-edge),inset 0 0 0 .5px var(--glass-rim),0 8px 24px -12px rgba(0,0,0,.18)}
+html.glass[data-stone]:not([data-theme="night"]) .first-run .fr-opt,html.glass[data-stone]:not([data-theme="night"]) .first-run .fr-card{box-shadow:inset 0 1px 0 var(--glass-edge),inset 0 0 0 .5px var(--glass-rim),var(--stone-drop)}
+html.glass .first-run .fr-row+.fr-row{border-top-color:color-mix(in srgb,var(--color-ink) 9%,transparent)}
+html.glass .first-run .fr-opt.on{box-shadow:inset 0 1px 0 var(--glass-edge),inset 0 0 0 1.5px color-mix(in srgb,var(--color-ink) 70%,transparent),0 8px 24px -12px rgba(0,0,0,.18)}
+@media (hover:hover) and (pointer:fine){html.glass .first-run .fr-opt:not(.on):hover{box-shadow:inset 0 1px 0 var(--glass-edge),inset 0 0 0 1px color-mix(in srgb,var(--color-ink) 22%,transparent),0 8px 24px -12px rgba(0,0,0,.18)}}
+/* the welcome: the awake fox and its light are two layers on one box, so the light can rise out of its paws; the
+   rings are frosted glass, a blur cut to a band, with one bright edge */
+.first-run .fr-hero{position:relative;width:214px;height:288px;margin:0 auto}
+.first-run .fr-hero img{position:absolute;inset:0;width:100%;height:100%;user-select:none;-webkit-user-drag:none}
+.first-run .fr-ring{position:absolute;left:50%;top:62%;width:260px;height:260px;margin:-130px 0 0 -130px;border-radius:50%;opacity:0;pointer-events:none;
+  -webkit-backdrop-filter:blur(8px) saturate(1.5) brightness(1.08);backdrop-filter:blur(8px) saturate(1.5) brightness(1.08);background:color-mix(in srgb,var(--color-surface) 22%,transparent);
+  -webkit-mask:radial-gradient(circle,transparent 52%,#000 60%,#000 68%,transparent 72%);mask:radial-gradient(circle,transparent 52%,#000 60%,#000 68%,transparent 72%)}
+.first-run .fr-ring.edge{-webkit-backdrop-filter:none;backdrop-filter:none;background:none;-webkit-mask:none;mask:none;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.75),0 0 0 .5px color-mix(in srgb,var(--color-ink) 12%,transparent)}
+.first-run .fr-hello{margin-top:22px;font:600 36px/1.15 var(--font-sans);letter-spacing:-.022em;color:var(--color-ink);text-wrap:balance}
+.first-run.fr-welcome .fr-sub{max-width:480px}
+.fr-fly{position:fixed;z-index:50;pointer-events:none;transform-origin:50% 50%}
+.home-fox.away{opacity:0!important;transition:none}
+@media (min-width:1700px){.first-run .fr-head{font-size:40px;letter-spacing:-.022em}.first-run .fr-hello{font-size:44px}.first-run .fr-sub{font-size:17px;line-height:25px;max-width:500px}.first-run .fr-col{width:min(580px,calc(100% - 96px))}}
