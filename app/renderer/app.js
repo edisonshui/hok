@@ -76,7 +76,8 @@ const afterCode = (s) => s.title.replace(/^[A-Z]{2,5} \d{2,3}\s+/, "");
 const nodeName = (n) => String(n || "").replace(/\s*\(S\d+\)\s*$/, "");
 const md = (t) => inline(nodeName(t));
 const sigil = () => (cfg && cfg.host === "codex" ? "$" : "/");
-const tutorName = () => (cfg && cfg.host === "codex" ? "Codex" : "Claude Code");
+// The names a learner reads are the plans they pay for, as on the first run (24 Nov 2026, Edison: "Claude", never "Claude Code")
+const tutorName = () => (cfg && cfg.host === "codex" ? "ChatGPT" : "Claude");
 const firstName = () => (cfg && cfg.name) || (info && info.firstName) || "";
 
 function greeting() {
@@ -1777,12 +1778,13 @@ async function ensureTerm() {
     if (T.queue.length) scheduleFlush();
     if (!was) paintStatus();
     clearTimeout(T.idle);
-    T.idle = setTimeout(paintStatus, 1300);
+    T.idle = setTimeout(() => { paintStatus(); checkStuck(); }, 1300);
+    if (T.stuck) { clearTimeout(T.unstick); T.unstick = setTimeout(checkStuck, 1500); }
   });
   F.pty.onExit(() => {
     T.running = false;
     T.ended = new Date();
-    T.trust = false; T.route = null; T.routeEnded = false;
+    T.trust = T.stuck = false; T.route = null; T.routeEnded = false;
     afterTermChange();
   });
   new ResizeObserver(() => fitSoon()).observe($("termcard"));
@@ -1813,7 +1815,7 @@ async function startTutor(prompt) {
   try { T.fit.fit(); } catch { /* drawer not laid out yet */ }
   T.term.clear();
   T.term.reset();
-  T.raw = ""; T.trust = T.trustSeen = false; T.interrupted = 0; T.typed = ""; T.route = null; T.routeEnded = false;
+  T.raw = ""; T.trust = T.trustSeen = T.stuck = false; T.interrupted = 0; T.typed = ""; T.route = null; T.routeEnded = false;
   noteRoute(prompt || "");
   const result = await F.pty.start({ cols: T.term.cols, rows: T.term.rows, prompt: prompt || "" });
   T.starting = false;
@@ -1914,7 +1916,7 @@ function enqueue(message, slug = route.slug, first = false) {
 }
 // Anything you say goes through here: straight to an idle tutor, into the
 // unread run while it writes, or behind messages already waiting.
-const holding = () => T.running && (busy() || T.queue.length > 0 || T.trust);
+const holding = () => T.running && (busy() || T.queue.length > 0 || T.trust || T.stuck);
 function speak(message) {
   if (holding()) return enqueue(message);
   return say(message);
@@ -1936,7 +1938,7 @@ function pickerWaiting(data) {
 // tutor is waiting on (keys there would pick an answer) or into Claude Code's
 // trust question. `now` is Stop: the reply was just ended, so don't wait for quiet.
 async function flushQueue(now) {
-  if (T.flushing || !T.running || !T.queue.length || T.trust) return;
+  if (T.flushing || !T.running || !T.queue.length || T.trust || T.stuck) return;
   if (!now && busy()) return scheduleFlush();
   T.flushing = true;
   try {
@@ -2023,6 +2025,17 @@ function termTail(n = 40) {
   return out.join("\n");
 }
 const pickerLive = () => /Enter to select/.test(termTail());
+// A screen of the tutor's own that the app doesn't answer (docs/adr/0002): the app pre-answers Claude Code's theme
+// picker and the trust question, but an update can add a new first screen, and then the tutor sits quiet on it while
+// the learner's message waits. A quiet terminal whose last lines are one of the hosts' confirm footers, and that is
+// neither the trust question nor the tutor's own question picker, gets a card in the thread pointing at the terminal.
+const STUCK_ASK = /Enter to confirm|Esc to cancel|Press enter to continue|\[y\/N\]|\(y\/n\)/i;
+function checkStuck() {
+  const now = T.running && !T.trust && !busy() && STUCK_ASK.test(termTail(15)) && !pickerLive();
+  if (now === !!T.stuck) return;
+  T.stuck = now;
+  afterTermChange();
+}
 const pickerMulti = () => /\[[ ✔]\]/.test(termTail().split(/Enter to select/)[0].split("\n").slice(-30).join("\n"));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function pickKeys(k) {
@@ -2737,6 +2750,7 @@ function logEntries() {
     });
   });
   if (T.trust) out.push({ key: "x:trust", html: trustHtml() });
+  else if (T.stuck) out.push({ key: "x:stuck", html: stuckHtml() });
   // Yours that the tutor has just read wait here until the log shows them, so
   // nothing blinks between Flash sending them and the hook writing them down.
   T.read.filter((r) => r.slug === LOG.slug).forEach((r) => r.items.forEach((q) => { if (!solo(q.message)) out.push({ key: `x:q${q.id}`, html: queuedHtml(q, false), mine: true, noEnter: true }); }));
@@ -2918,6 +2932,11 @@ function editLast() {
   return true;
 }
 
+function stuckHtml() {
+  return `<div class="question waiting trust"><div class="q-text"><p><b>${esc(tutorName())} needs you in the terminal</b></p>
+    <p>It's showing a question Hok can't answer for you. Answer it in the terminal, and your message goes once it's done.</p></div>
+    <div class="trust-acts"><button class="btn sm" data-act="open-term">Open the terminal</button></div></div>`;
+}
 function trustHtml() {
   const folder = (cfg && cfg.vault ? cfg.vault.split(/[\\/]/).filter(Boolean).pop() : "") || "your vault";
   return `<div class="question waiting trust"><div class="q-text"><p><b>${esc(tutorName())} asks first: do you trust this folder?</b></p>
@@ -3909,7 +3928,7 @@ async function openSettings() {
       <input id="nameIn" class="field" value="${esc(firstName())}" placeholder="Your first name" aria-label="Your first name"></div>
     <div class="sec"><div class="t-sec">Tutor</div>
       <div class="cap" style="margin-top:2px">The command this app runs in your vault. It uses your own sign-in.</div>
-      <div class="seg" style="margin-top:8px" role="radiogroup">${[["claude", "Claude Code"], ["codex", "Codex"]].map(([v, l]) => `<button class="${cfg.host === v ? "on" : ""}" role="radio" aria-checked="${cfg.host === v}" data-act="set-host" data-arg="${v}">${l}</button>`).join("")}</div>${modelRow()}${instructionsRow()}</div>
+      <div class="seg" style="margin-top:8px" role="radiogroup">${[["claude", "Claude"], ["codex", "ChatGPT"]].map(([v, l]) => `<button class="${cfg.host === v ? "on" : ""}" role="radio" aria-checked="${cfg.host === v}" data-act="set-host" data-arg="${v}">${l}</button>`).join("")}</div>${modelRow()}${instructionsRow()}</div>
     <div class="sec"><div class="t-sec">Rewards ${S && S.rewards_on ? "on" : "off"}</div>
       <div class="cap" style="margin-top:2px">Badges and the review streak. Ask the tutor to turn them ${S && S.rewards_on ? "off" : "on"}; it is the <span class="mono">rewards:</span> line in learn/me/preferences.md.</div></div>
     <div class="sec"><div style="display:flex;align-items:center;gap:12px"><div style="min-width:0;flex:1"><div class="t-sec">Vault folder</div><div class="cap mono selectable" style="margin-top:2px;word-break:break-all">${esc(cfg.vault || "None")}</div></div><button class="btn neutral" style="flex:none" data-act="choose-vault" data-tip="${key("O")}">Change…</button></div></div>
@@ -4004,7 +4023,7 @@ ACTIONS["wall-photo"] = async () => {
   await setCfg({ wallpaper: { kind: "photo", file } }); syncSettings(); if (window.Wall) Wall.reload();
 };
 // A copy being made shows on its own tile (a bar that fills) and in one line above the choices, while Settings is open.
-const wallTile = (key) => [...document.querySelectorAll("#scrim .wall-opt[data-key]")].find((b) => key === b.dataset.key || key === b.dataset.key + "-dark");
+const wallTile = (key) => [...document.querySelectorAll("#scrim .wall-opt[data-key], .fr-walls .wall-opt[data-key]")].find((b) => key === b.dataset.key || key === b.dataset.key + "-dark");
 if (F.wall) F.wall.onStatus((st) => {
   const el = document.querySelector("#scrim #wallStatus"), tile = wallTile(st.key);
   if (tile) {
@@ -4018,7 +4037,7 @@ if (F.wall) F.wall.onStatus((st) => {
 });
 ACTIONS["set-host"] = async (h) => {
   if (h === cfg.host) return;
-  if (T.running && !confirm(`Switch to ${h === "codex" ? "Codex" : "Claude Code"}? The running tutor stops. Your records stay as they are.`)) return;
+  if (T.running && !confirm(`Switch to ${h === "codex" ? "ChatGPT" : "Claude"}? The running tutor stops. Your records stay as they are.`)) return;
   await F.pty.stop(); T.running = false;
   await setCfg({ host: h });
   closeOverlay();
@@ -4123,6 +4142,238 @@ async function showVaultTarget() {
   if (el.isConnected && dir) el.textContent = home && F.platform !== "win32" && dir.startsWith(home + "/") ? "~" + dir.slice(home.length) : dir;
 }
 
+// ---------- first run ----------
+// A new learner goes from opening the app to their first message with one button (24 Nov 2026, after a friend's first
+// lesson sat behind Claude Code's own first screens in the hidden terminal; docs/adr/0002). They pick the plan they
+// pay for, and the app installs that tutor, makes the learning vault, and opens sign-in in the browser. Laid out like
+// the Mac's own setup (24 Nov, Edison: it "should feel like you're actually onboarding"): one centred step per screen
+// under a four-part progress line, plan, stone, setting up, welcome. The installs run while the learner picks a stone,
+// and sign-in waits for the setting-up screen, so the browser never opens over the stones.
+const FR = { phase: "pick", screen: "plan", hosts: ["claude"], steps: [], atSetup: null, goSetup: null };
+// The wallpaper step is the Mac's: pictures come from macOS, and elsewhere the wallpaper is the stone glass.
+const frScreens = () => ["plan", ...(F.wall && F.platform === "darwin" ? ["wall"] : []), "stone", "setup", "welcome"];
+// A short pick of the wallpapers Settings offers (24 Nov, Edison: choose the wallpaper while the tutors install):
+// your own desktop, the stone glass, and six Aerials across Landscapes, Underwater and Space.
+const FR_WALLS = ["Tahoe Morning", "Sonoma Evening", "Himalayan Peaks", "Tahiti Waves", "Alaskan Jellies", "North America Aurora"];
+const FR_HOSTS = [["claude", "Claude", "Pro or Max"], ["codex", "ChatGPT", "Plus or Pro"]];
+const FR_NAME = Object.fromEntries(FR_HOSTS.map(([h, n]) => [h, n]));
+// Each step's state is a mark, not a word (24 Nov, Edison: yes to marks over Done, Now, Next): a check, the tutor's
+// own spinner, an empty ring, and a coral mark where a step stopped and needs Try again.
+function frMark(state) {
+  return state === "done" ? `<span class="fr-mark done" aria-label="Done">${icon("check")}</span>`
+    : state === "now" ? `<span class="fr-mark now" aria-label="Now"><i class="spin"></i></span>`
+    : state === "fail" ? `<span class="fr-mark fail" aria-label="Stopped">!</span>` : `<span class="fr-mark next" aria-label="Next"></span>`;
+}
+const frRow = (st) => `<div class="fr-row fr-${st.state}" data-id="${st.id}">${frMark(st.state)}<span class="fr-n">${esc(st.name)}</span><span class="fr-d">${esc(st.what || "")}</span>${st.act ? `<button class="pill" data-act="${st.act}">${esc(st.actLabel)}</button>` : ""}</div>`;
+function frInstallLine() {
+  const ins = FR.steps.filter((x) => x.kind === "install");
+  if (!ins.length) return "";
+  const list = ins.map((x) => x.name).join(" and "), fail = ins.find((x) => x.state === "fail"), done = ins.every((x) => x.state === "done");
+  return `${frMark(fail ? "fail" : done ? "done" : "now")}<span>${fail ? `${esc(fail.name)} stopped. Try again on the next screen.` : done ? `${esc(list)} ${ins.length > 1 ? "are" : "is"} installed` : `Installing ${esc(list)}`}</span>`;
+}
+function paintFirstRun() {
+  const sc = FR.screen, screens = frScreens(), at = screens.indexOf(sc);
+  inkAction = sc === "plan" ? () => FR.hosts.length && ACTIONS["fr-go"]() : sc === "stone" || sc === "wall" ? ACTIONS["fr-next"] : sc === "welcome" ? ACTIONS["fr-start"] : null;
+  const night = document.documentElement.dataset.theme === "night", stone = Stone.pick(cfg && cfg.stone);
+  let body;
+  if (sc === "plan") body = `<h1 class="fr-head">Welcome to Hok.</h1>
+    <div class="fr-sub">Your tutor runs on the AI plan you already pay for. Pick yours.</div>
+    <div class="fr-pick" role="group" aria-label="Your AI plan">${FR_HOSTS.map(([h, name, plan]) => {
+      const on = FR.hosts.includes(h);
+      return `<button class="fr-opt${on ? " on" : ""}" role="checkbox" aria-checked="${on}" data-act="fr-host" data-arg="${h}"><span class="fr-n">${name}</span><span class="fr-d">${plan}</span><span class="fr-box">${on ? icon("check", "xs") : ""}</span></button>`;
+    }).join("")}</div>
+    <div class="fr-go"><button class="btn" data-act="fr-go" data-tip="Return"${FR.hosts.length ? "" : " disabled"}>Continue</button></div>
+    <div class="fr-cap">About 2 minutes. You sign in once, in your browser.</div>
+    <button class="h-new fr-open" data-act="choose-vault" data-tip="${key("O")}">Open a vault I have</button>`;
+  else if (sc === "wall") {
+    const cat = FR.cat || { aerials: [] }, wk = wallKey(cfg.wallpaper);
+    const img = (u) => (u ? `<img alt="" src="${esc(u)}">` : "");
+    const tile = (arg, label, inner, st) => `<button class="wall-opt${arg === wk ? " on" : ""}${st && !st.ready ? " need" : ""}${st && st.busy ? " busy" : ""}" role="radio" aria-checked="${arg === wk}" data-act="fr-wall" data-arg="${esc(arg)}"${st ? ` data-key="${esc(st.key)}"` : ""}><span class="wt">${inner}${st ? `<i class="wt-get" aria-hidden="true">${WALL_GET}</i><i class="wt-bar" aria-hidden="true"><b></b></i>` : ""}</span><span class="wl">${esc(label)}</span></button>`;
+    const airs = FR_WALLS.map((n) => cat.aerials.find((a) => a.name === n)).filter(Boolean);
+    body = `<h1 class="fr-head">Pick a wallpaper.</h1>
+    <div class="fr-sub">It sits behind Hok's glass and moves on Home. Settings has more, and your own photos.</div>
+    <div class="walls fr-walls" role="radiogroup" aria-label="Wallpaper">${tile("desktop", "Your desktop", img(cat.desktopThumb))}${tile("stone", "Stone glass", '<i class="wt-stone"></i>')}${airs.map((a) => tile(`aerial:${a.id}`, a.name, img(a.thumb), a)).join("")}</div>
+    <div class="fr-status" aria-live="polite">${frInstallLine()}</div>
+    <div class="fr-go"><button class="btn" data-act="fr-next" data-tip="Return">Continue</button></div>`;
+  }
+  else if (sc === "stone") body = `<h1 class="fr-head">Pick a stone.</h1>
+    <div class="fr-sub">It tints Hok's glass and the fox. You can change it in Settings.</div>
+    <div class="stones fr-stones" role="radiogroup" aria-label="Stone">${Stone.ORDER.map((c) => `<button class="stone ${stone === c ? "on" : ""}" role="radio" aria-checked="${stone === c}" data-act="fr-stone" data-arg="${c}"><span class="st-tile"><img alt="" src="${Stone.icon(c, night)}"></span><span class="lab">${Stone.NAMES[c]}</span></button>`).join("")}</div>
+    <div class="fr-status" aria-live="polite">${frInstallLine()}</div>
+    <div class="fr-go"><button class="btn" data-act="fr-next" data-tip="Return">Continue</button></div>`;
+  else if (sc === "setup") body = `<h1 class="fr-head">Setting up Hok.</h1>
+    <div class="fr-sub">Sign in when your browser opens. Hok does the rest.</div>
+    <div class="fr-card" aria-live="polite">${FR.steps.map(frRow).join("")}</div>`;
+  else body = `<div class="fr-hero" aria-hidden="true"><i class="fr-ring"></i><i class="fr-ring"></i><i class="fr-ring edge"></i><img class="fr-awake" alt="" src="mascot/awake-${stone}-${night ? "night" : "day"}.svg"><img class="fr-light" alt="" src="mascot/light-${stone}-${night ? "night" : "day"}.svg"></div>
+    <h1 class="fr-hello">Welcome to Hok${firstName() ? `, ${esc(firstName())}` : ""}.</h1>
+    <div class="fr-sub">Your vault is the Hok folder in Documents. Tell your tutor what you want to learn.</div>
+    <div class="fr-go"><button class="btn" data-act="fr-start" data-tip="Return">Start your first lesson</button></div>`;
+  const line = sc === "welcome" ? "" : `<div class="fr-progress" role="progressbar" aria-label="Setup" aria-valuemin="1" aria-valuemax="${screens.length}" aria-valuenow="${at + 1}">${screens.map((_, j) => `<i class="${j <= at ? "on" : ""}"></i>`).join("")}</div>`;
+  unput($("screen")); $("screen").innerHTML = `<div class="home2 first-run fr-${sc}">${line}<div class="fr-col">${body}</div></div>`;
+  $("homeFox").classList.toggle("away", sc === "welcome");
+  placeFirstRun();
+}
+// Every screen's headline sits at the same height, so only what is under it changes; the welcome is centred.
+function placeFirstRun() {
+  const el = $("screen"), col = el.querySelector(".first-run .fr-col");
+  if (!col) return;
+  col.style.marginTop = FR.screen === "welcome" ? `${Math.max(32, Math.round((el.clientHeight - col.offsetHeight) / 2 - 12))}px` : `${Math.max(72, Math.round(el.clientHeight * 0.2))}px`;
+}
+addEventListener("resize", () => { if (route.name === "setup") placeFirstRun(); });
+// Moving between screens, the column slides left and the next one comes in from the right, as in the Mac's setup.
+function frShow(sc) {
+  const col = $("screen").querySelector(".fr-col");
+  const swap = () => {
+    FR.screen = sc; paintFirstRun();
+    if (sc === "welcome") return frIntro();
+    const n = $("screen").querySelector(".fr-col");
+    if (n && !calm()) n.animate([{ opacity: 0, transform: "translateX(28px)" }, { opacity: 1, transform: "none" }], { duration: 280, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+  };
+  if (!col || calm() || route.name !== "setup") return swap();
+  col.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateX(-28px)" }], { duration: 150, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" }).finished.then(swap, swap);
+}
+// A step that changed is the only row redrawn, so a spinner keeps turning and only a new check lands.
+function frRefresh() {
+  if (route.name !== "setup") return;
+  const el = $("screen");
+  if (FR.screen === "stone" || FR.screen === "wall") { const s = el.querySelector(".fr-status"); if (s) s.innerHTML = frInstallLine(); return; }
+  const card = el.querySelector(".fr-card");
+  if (FR.screen !== "setup" || !card) return;
+  const want = FR.steps.map((st) => st.id);
+  if ([...card.children].map((r) => r.dataset.id).join() !== want.join()) { card.innerHTML = FR.steps.map(frRow).join(""); return; }
+  FR.steps.forEach((st, i) => {
+    const row = card.children[i], html = frRow(st);
+    if (row.outerHTML === html) return;
+    const was = row.className;
+    row.outerHTML = html;
+    if (st.state === "done" && !was.includes("fr-done") && !calm()) card.children[i].querySelector(".fr-mark").animate([{ transform: "scale(.5)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 220, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+  });
+}
+ACTIONS["fr-host"] = (h) => {
+  FR.hosts = FR.hosts.includes(h) ? FR.hosts.filter((x) => x !== h) : FR_HOSTS.map(([x]) => x).filter((x) => x === h || FR.hosts.includes(x));
+  paintFirstRun();
+};
+ACTIONS["fr-wall"] = async (arg) => {
+  await ACTIONS["set-wall"](arg);
+  document.querySelectorAll(".fr-walls .wall-opt").forEach((b) => { const on = b.dataset.arg === arg; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+};
+ACTIONS["fr-stone"] = async (c) => {
+  await ACTIONS["set-stone"](c);
+  document.querySelectorAll('.fr-stones .stone').forEach((b) => { const on = b.dataset.arg === c; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+};
+// The steps, one row each: install every chosen host (side by side), make the vault and answer the hosts' first screens
+// for it, then sign in to each host in turn. A step already done (a host installed or signed in before) starts as
+// Done, so Try again picks up where it stopped.
+const FR_STEP = {
+  install: { next: "Gets installed", now: "Installing", done: "Installed" },
+  vault: { next: "Documents/Hok", now: "Making it", done: "Documents/Hok" },
+  login: { next: "", now: "Finish in your browser", done: "Signed in" },
+};
+function frSet(id, state, detail) {
+  const st = FR.steps.find((x) => x.id === id);
+  st.state = state;
+  st.what = state === "fail" ? detail || "Something went wrong." : st.kind === "login" && state === "next" ? st.what : FR_STEP[st.kind][state];
+  st.act = state === "fail" ? "fr-go" : st.kind === "login" && state === "now" ? "fr-reopen" : null;
+  st.actLabel = state === "fail" ? "Try again" : "Open again";
+  frRefresh();
+}
+async function runFirstRun() {
+  const hosts = [...FR.hosts];
+  FR.phase = "run";
+  FR.steps = [
+    ...hosts.map((h) => ({ id: `install-${h}`, kind: "install", host: h, name: FR_NAME[h] })),
+    { id: "vault", kind: "vault", name: "Learning vault" },
+    ...hosts.map((h, i) => ({ id: `login-${h}`, kind: "login", host: h, name: `Sign in to ${FR_NAME[h]}`, what: i ? `Opens after ${FR_NAME[hosts[i - 1]]}` : "Opens your browser" })),
+  ];
+  FR.steps.forEach((st) => frSet(st.id, "next"));
+  const have = await F.firstRun.status(hosts);
+  if (!have.python) { FR.steps.unshift({ id: "python", kind: "install", name: "Python" }); return frSet("python", "fail", "This copy of Hok is missing its Python."); }
+  const installs = await Promise.all(hosts.map(async (h) => {
+    if (have.hosts[h].installed) return frSet(`install-${h}`, "done"), true;
+    frSet(`install-${h}`, "now");
+    const r = await F.firstRun.install(h);
+    frSet(`install-${h}`, r.ok ? "done" : "fail", r.detail);
+    return r.ok;
+  }));
+  if (!installs.every(Boolean)) return;
+  frSet("vault", "now");
+  const v = await F.firstRun.vault(hosts);
+  if (!v.ok) return frSet("vault", "fail", v.detail);
+  frSet("vault", "done");
+  await FR.atSetup;
+  for (const h of hosts) {
+    if (have.hosts[h].signedIn) { frSet(`login-${h}`, "done"); continue; }
+    frSet(`login-${h}`, "now");
+    const r = await F.firstRun.login(h);
+    if (!r.ok) return frSet(`login-${h}`, "fail", r.detail);
+    frSet(`login-${h}`, "done");
+  }
+  await setCfg({ host: hosts[0] });
+  FR.phase = "ready";
+  setTimeout(() => frShow("welcome"), 700);   // the last check lands before the screen moves on
+}
+ACTIONS["fr-go"] = () => {
+  if (FR.screen === "plan") {
+    if (!FR.hosts.length) return;
+    FR.atSetup = new Promise((go) => (FR.goSetup = go));
+    runFirstRun();
+    const next = frScreens()[1];
+    if (next !== "wall") return frShow(next);
+    return F.wall.catalog().catch(() => null).then((cat) => { FR.cat = cat; frShow(next); });
+  }
+  if (FR.phase !== "run" || FR.steps.some((st) => st.state === "fail")) runFirstRun();
+};
+ACTIONS["fr-next"] = () => {
+  const screens = frScreens(), next = screens[screens.indexOf(FR.screen) + 1];
+  frShow(next);
+  if (next === "setup" && FR.goSetup) FR.goSetup();
+};
+ACTIONS["fr-reopen"] = () => F.firstRun.reopen();
+
+// The welcome (24 Nov, Edison: once setup is done the fox "should explode from the middle, sort of like an intro"). The
+// curled fox leaves its corner for the middle and wakes, sitting up; its light rises out of its paws to float where it
+// looks; a frosted ring bursts out behind it; then the greeting and the one button rise in. About 1.5 s, once ever,
+// and the only motion in the app that overshoots. With Reduce motion on it is all simply there.
+function frIntro() {
+  const scr = $("screen"), hero = scr.querySelector(".fr-hero"), fox = $("homeFox");
+  const words = [...scr.querySelectorAll(".fr-hello, .fr-welcome .fr-sub, .fr-welcome .fr-go")];
+  if (!hero || calm()) return;
+  const awake = hero.querySelector(".fr-awake"), light = hero.querySelector(".fr-light"), rings = hero.querySelectorAll(".fr-ring");
+  const ease = "cubic-bezier(0.23, 1, 0.32, 1)";
+  words.forEach((w, i) => w.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], { duration: 440, delay: 860 + i * 110, easing: ease, fill: "backwards" }));
+  awake.animate([{ opacity: 0, transform: "translateY(18px) scale(.82)" }, { opacity: 1, offset: 0.35 }, { opacity: 1, transform: "none" }], { duration: 520, delay: 470, easing: "cubic-bezier(0.34, 1.45, 0.64, 1)", fill: "backwards" });
+  light.animate([{ opacity: 0, transform: "translate(-9%, 58%) scale(.7)" }, { opacity: 1, offset: 0.2 }, { opacity: 1, transform: "none" }], { duration: 720, delay: 520, easing: ease, fill: "backwards" });
+  rings.forEach((r, i) => r.animate([{ opacity: 0, transform: "scale(.3)" }, { opacity: 0.95, transform: "scale(.42)", offset: 0.05 }, { opacity: 0, transform: `scale(${2.4 + i * 0.5})` }], { duration: 1000 + i * 120, delay: 600 + i * 90, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "backwards" }));
+  // the curled fox's flight from the corner, as a copy above the page (the corner one is hidden on this screen)
+  const from = fox.getBoundingClientRect(), to = awake.getBoundingClientRect();
+  if (!from.width) return;
+  const fly = Object.assign(document.createElement("img"), { src: fox.src, className: "fr-fly", alt: "" });
+  Object.assign(fly.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+  document.body.append(fly);
+  const s = (to.height * 0.62) / from.height;
+  const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height * 0.66 - (from.top + from.height / 2);
+  fly.animate([
+    { transform: "none", opacity: 1 },
+    { transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 70}px) scale(${1 + (s - 1) * 0.55}) rotate(-8deg)`, opacity: 1, offset: 0.55 },
+    { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: 1, offset: 0.82 },
+    { transform: `translate(${dx}px, ${dy}px) scale(${s * 1.06})`, opacity: 0 },
+  ], { duration: 640, easing: "cubic-bezier(0.45, 0, 0.2, 1)", fill: "forwards" }).finished.then(() => fly.remove(), () => fly.remove());
+}
+// Start: the fox goes back to its corner and curls up, and Home comes in.
+ACTIONS["fr-start"] = () => {
+  const scr = $("screen"), awake = scr.querySelector(".fr-awake"), fox = $("homeFox"), col = scr.querySelector(".fr-col");
+  const done = () => { FR.phase = "off"; FR.screen = "plan"; fox.classList.remove("away"); boot(); };
+  if (!awake || calm()) return done();
+  const a = awake.getBoundingClientRect(), b = fox.getBoundingClientRect();
+  const s = b.height / (a.height * 0.62), dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height * 0.66);
+  col.querySelectorAll(".fr-hello, .fr-sub, .fr-go").forEach((w) => w.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" }));
+  const hero = scr.querySelector(".fr-hero");
+  hero.style.transformOrigin = "50% 66%";
+  hero.animate([{ transform: "none", opacity: 1 }, { transform: `translate(${dx * 0.75}px, ${dy * 0.75}px) scale(${1 + (s - 1) * 0.75})`, opacity: 1, offset: 0.7 }, { transform: `translate(${dx}px, ${dy}px) scale(${s})`, opacity: 0 }], { duration: 520, easing: "cubic-bezier(0.45, 0, 0.2, 1)", fill: "forwards" })
+    .finished.then(done, done);
+  setTimeout(() => fox.classList.remove("away"), 330);   // the corner fox fades in (200 ms) as the awake one lands and fades out
+};
+
 // ---------- setup ----------
 function paintSetup() {
   $("session").classList.add("hidden");
@@ -4133,6 +4384,7 @@ function paintSetup() {
   $("plan").classList.add("hidden");
   const v = setupInfo || {};
   const vaultOk = !v.vaultProblem;
+  if (FR.phase === "run" || FR.phase === "ready" || (FR.phase === "pick" && !vaultOk && v.starter)) return paintFirstRun();
   const steps = [
     { title: "Your learning vault", text: vaultOk ? "" : v.vault ? v.vaultProblem : v.starter ? "The folder where your subjects, plans and progress live. Make a fresh one, or open one you already have." : `Pick the folder that holds your copy of the learning vault. It has a learn/ folder inside.`, path: v.vault, action: true },
     ...(v.problems || []).map((p) => ({ title: p.what, text: p.fix })),
@@ -4153,7 +4405,7 @@ function paintSetup() {
     </div>`).join("")}
     ${(v.problems || []).length ? `<div style="margin-top:18px;display:flex;gap:10px;align-items:center"><button class="btn${vaultOk ? "" : " neutral"}" data-act="recheck">Check again</button><span class="cap">After installing or signing in, check again.</span></div>` : ""}
     <div class="t-sec" style="margin-top:26px">Your tutor</div><div class="cap" style="margin-top:2px">The app runs it with your own subscription.</div>
-    <div class="seg" style="margin-top:10px" role="radiogroup" aria-label="Tutor">${[["claude", "Claude Code"], ["codex", "Codex"]].map(([h, l]) => `<button class="${cfg.host === h ? "on" : ""}" role="radio" aria-checked="${cfg.host === h}" data-act="setup-host" data-arg="${h}">${l}</button>`).join("")}</div>
+    <div class="seg" style="margin-top:10px" role="radiogroup" aria-label="Tutor">${[["claude", "Claude"], ["codex", "ChatGPT"]].map(([h, l]) => `<button class="${cfg.host === h ? "on" : ""}" role="radio" aria-checked="${cfg.host === h}" data-act="setup-host" data-arg="${h}">${l}</button>`).join("")}</div>
   </div>`;
   if (vaultOk && (v.problems || []).length) inkAction = boot;
   showVaultTarget();

@@ -1,7 +1,7 @@
 {
   "name": "flash",
   "productName": "Hok",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "A desktop companion for the learning vault: your tutor's terminal, the live log, and your progress in one window.",
   "main": "main.js",
   "private": true,
@@ -11,13 +11,14 @@
     "smoke": "node scripts/smoke.mjs",
     "dist": "electron-builder",
     "postinstall": "node scripts/fix-pty.js && node scripts/vendor-dictation.js",
-    "dist:mac": "electron-builder --mac",
-    "dist:win": "electron-builder --win",
+    "dist:mac": "node scripts/vendor-python.js mac && electron-builder --mac",
+    "dist:win": "node scripts/vendor-python.js win && electron-builder --win",
     "dist:linux": "electron-builder --linux",
     "icon": "electron scripts/make-icon.js",
-    "dist:friends": "node scripts/check-starter.js && electron-builder --mac --universal -c.extraResources=starter-vault -c.directories.output=dist.friends.noindex",
-    "dist:friends:win": "node scripts/check-starter.js && electron-builder --win -c.extraResources=starter-vault -c.directories.output=dist.friends.noindex",
-    "dist:friends:linux": "node scripts/check-starter.js && electron-builder --linux -c.extraResources=starter-vault -c.directories.output=dist.friends.noindex"
+    "dist:friends": "node scripts/check-starter.js && node scripts/vendor-python.js mac && electron-builder --mac --universal -c.extraResources=python -c.extraResources=starter-vault -c.directories.output=dist.friends.noindex",
+    "dist:friends:win": "node scripts/check-starter.js && node scripts/vendor-python.js win && electron-builder --win -c.extraResources=python -c.extraResources=starter-vault -c.directories.output=dist.friends.noindex",
+    "dist:friends:linux": "node scripts/check-starter.js && electron-builder --linux -c.extraResources=starter-vault -c.directories.output=dist.friends.noindex",
+    "vendor-python": "node scripts/vendor-python.js"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
@@ -71,7 +72,7 @@
       "category": "public.app-category.education",
       "identity": "-",
       "hardenedRuntime": false,
-      "x64ArchFiles": "Contents/Resources/app.asar.unpacked/node_modules/{node-pty,electron-liquid-glass}/prebuilds/**",
+      "x64ArchFiles": "Contents/Resources/{app.asar.unpacked/node_modules/{node-pty,electron-liquid-glass}/prebuilds,python}/**",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Dictation listens after you press the microphone button, until you press it again. Your voice is turned into text on this computer and is never sent anywhere."
       },
@@ -94,7 +95,10 @@
       "category": "Education",
       "maintainer": "Edison Hui <edisonshui@users.noreply.github.com>"
     },
-    "npmRebuild": false
+    "npmRebuild": false,
+    "extraResources": [
+      "python"
+    ]
   },
   "allowScripts": {
     "node-pty@1.1.0": true

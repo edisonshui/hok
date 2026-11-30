@@ -25,6 +25,7 @@ jobs:
         include:
           - os: macos-latest
             target: --mac --universal
+            python: mac
           - os: windows-latest
             target: --win
           - os: ubuntu-latest
@@ -66,7 +67,11 @@ jobs:
         with:
           name: first-run-stills-${{ runner.os }}
           path: app/smoke-out
-      - run: npx electron-builder ${{ matrix.target }} -c.extraResources=starter-vault --publish never
+      # The Python the app carries (scripts/vendor-python.js): a fresh Mac has only Apple's placeholder python3, which opens the
+      # developer-tools installer. Mac only for now; the Windows build is not tested yet.
+      - if: matrix.python
+        run: node scripts/vendor-python.js ${{ matrix.python }}
+      - run: npx electron-builder ${{ matrix.target }} ${{ matrix.python && '-c.extraResources=python' || '' }} -c.extraResources=starter-vault --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
       - uses: actions/upload-artifact@v7
