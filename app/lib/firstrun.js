@@ -69,7 +69,12 @@ function login(host, tutor, env, onUrl) {
 }
 
 function version(tutor, env) {
-  return new Promise((resolve) => execFile(tutor, ["--version"], { env, timeout: 15000, windowsHide: true }, (e, out) => resolve(e ? null : (String(out).match(/\d+\.\d+\.\d+/) || [null])[0])));
+  // A .cmd needs the shell on Windows, and without it Node throws before the callback (the 30 Nov Windows smoke test:
+  // the vault step never finished), so a throw is caught and read as no version.
+  return new Promise((resolve) => {
+    try { execFile(tutor, ["--version"], { env, timeout: 15000, windowsHide: true, shell: isWin && /\.(cmd|bat)$/i.test(tutor) }, (e, out) => resolve(e ? null : (String(out).match(/\d+\.\d+\.\d+/) || [null])[0])); }
+    catch { resolve(null); }
+  });
 }
 
 // Write a JSON file without ever leaving it half written: the host reads ~/.claude.json on every start.
