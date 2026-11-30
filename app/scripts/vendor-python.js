@@ -36,7 +36,9 @@ const keys = !want.length ? (process.platform === "darwin" ? ["darwin-arm64", "d
     fs.rmSync(dest, { recursive: true, force: true }); fs.mkdirSync(dest, { recursive: true });
     const tgz = path.join(out, name);
     fs.writeFileSync(tgz, bytes);
-    execFileSync("tar", ["-xzf", tgz, "-C", dest, "--strip-components", "1"]);   // the archive's top folder is python/
+    // Windows' own tar: the GNU tar a Git Bash puts first on PATH reads "C:" in a path as another computer.
+    const tar = process.platform === "win32" ? path.join(process.env.SystemRoot || "C:\\Windows", "System32", "tar.exe") : "tar";
+    execFileSync(tar, ["-xzf", tgz, "-C", dest, "--strip-components", "1"]);   // the archive's top folder is python/
     fs.rmSync(tgz);
     // What the hooks never use: the test suite, Tk and IDLE, pip's bundled wheels, C headers (about half the size).
     for (const rel of PRUNE) fs.rmSync(path.join(dest, key.startsWith("win32") ? rel.replace("lib/python3.12/", "Lib/") : rel), { recursive: true, force: true });

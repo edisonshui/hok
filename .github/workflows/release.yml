@@ -28,6 +28,7 @@ jobs:
             python: mac
           - os: windows-latest
             target: --win
+            python: win
           - os: ubuntu-latest
             target: --linux
     runs-on: ${{ matrix.os }}
@@ -68,12 +69,17 @@ jobs:
           name: first-run-stills-${{ runner.os }}
           path: app/smoke-out
       # The Python the app carries (scripts/vendor-python.js): a fresh Mac has only Apple's placeholder python3, which opens the
-      # developer-tools installer. Mac only for now; the Windows build is not tested yet.
+      # developer-tools installer, and a fresh Windows PC has only a Microsoft Store shortcut.
       - if: matrix.python
         run: node scripts/vendor-python.js ${{ matrix.python }}
       - run: npx electron-builder ${{ matrix.target }} ${{ matrix.python && '-c.extraResources=python' || '' }} -c.extraResources=starter-vault --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      # The packed Python runs (this machine's own one, for a universal Mac the Apple-chip one).
+      - if: matrix.python
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then p=dist.noindex/win-unpacked/resources/python/win32-x64/python3.exe; else p=dist.noindex/mac-universal/Hok.app/Contents/Resources/python/darwin-arm64/bin/python3; fi
+          "$p" -c "import sys, json, sqlite3; print(sys.version)"
       - uses: actions/upload-artifact@v7
         with:
           name: installers-${{ runner.os }}

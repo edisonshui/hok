@@ -4,38 +4,11 @@ Hok (學) is Cantonese for "learn". It used to be called Obsidian Learning.
 
 Hok is a tutor app. You tell it what you want to learn. It figures out what you already know, makes a plan, teaches you one step at a time, and quizzes you on old topics later so they stick. It runs on your own Claude or ChatGPT account, and everything it saves stays in a folder on your computer.
 
-So far Hok has only been tested on Macs with Apple chips. The Intel Mac, Windows and Linux versions haven't been tried on a real computer yet. If you try one, please tell me how it went, even if it just worked.
+You need a paid plan for one of them: Claude Pro or Max, or ChatGPT Plus or Pro. Hok installs everything else itself.
 
-## Step 1: Install the tutor and Python
+So far Hok has been tested on Macs with Apple chips, including a brand-new Mac with nothing else installed. The Intel Mac, Windows and Linux versions have only passed automatic tests, not a real computer. If you try one, please tell me how it went, even if it just worked.
 
-Hok needs two programs on your computer first.
-
-### The tutor
-
-Pick one. You'll need a paid plan for either.
-
-**Claude Code** (needs Claude Pro or Max)
-
-- On a Mac or Linux, open Terminal, paste this line, and press Return:
-  `curl -fsSL https://claude.ai/install.sh | bash`
-- On Windows, open PowerShell, paste this line, and press Enter:
-  `irm https://claude.ai/install.ps1 | iex`
-
-When it finishes, type `claude`, press Return, and sign in.
-
-**Codex** (needs a ChatGPT plan)
-
-Install [Node.js](https://nodejs.org) first. Then in Terminal (or PowerShell on Windows), run `npm install -g @openai/codex`, and after that run `codex login` to sign in.
-
-### Python
-
-You need Python 3.8 or newer.
-
-- **Mac:** in Terminal, type `python3 --version` and press Return. If your Mac offers to install developer tools, say yes.
-- **Windows:** get **Python 3** from the Microsoft Store. Use the Store version, not the one from python.org, because only the Store version sets things up the way Hok expects.
-- **Linux:** you almost certainly have it already. If not, run `sudo apt install python3`.
-
-## Step 2: Install Hok
+## Step 1: Download and open Hok
 
 Download the file for your computer from the [latest release page](https://github.com/edisonshui/hok/releases/latest).
 
@@ -57,18 +30,25 @@ Your computer will warn you the first time you open Hok. That's because I haven'
 
 - On Debian or Ubuntu, run `sudo apt install ./Hok-*.deb`, then open Hok from your apps.
 - On anything else, run `chmod +x Hok-*.AppImage`, then open the file. If it won't start, run `sudo apt install libfuse2` (on Ubuntu 24.04, it's `libfuse2t64` instead) and try again.
+- Hok on Linux uses your computer's own Python 3. You almost certainly have it. If not, run `sudo apt install python3`.
 
-## Step 3: Set it up
+## Step 2: Set it up
 
-1. Choose where to keep your learning folder: Documents, Desktop, or another folder. Click **Make a new vault**, and Hok makes a folder called *Learning vault* there.
-2. Choose your tutor, Claude Code or Codex. Hok checks that everything from step 1 is installed and signed in. If something's missing, it tells you what to do. Once you've fixed it, click **Check again**.
-3. On the Home screen, type what you want to learn and why, like "How vaccines work, for Friday's bio exam", and press Return. The tutor asks you a few questions and then makes a plan.
-4. The first time, the tutor asks if you trust the folder. Say yes. It's the folder Hok just made.
+It takes about 2 minutes.
+
+1. Pick your tutor: **Claude**, **ChatGPT**, or both. Then click **Continue**.
+2. Hok installs your tutor. While it does, pick a wallpaper (on a Mac) and a stone, which tints Hok's glass and the fox. You can change both later in Settings.
+3. Hok makes your learning folder, called *Hok*, in Documents.
+4. Your browser opens. Sign in to Claude or ChatGPT there, then come back to Hok. If you picked both, the second sign-in opens after the first.
+5. On the welcome screen, click **Start your first lesson** and tell your tutor what you want to learn and why, like "How vaccines work, for Friday's bio exam". The tutor asks you a few questions and then makes a plan.
+
+Already have a learning folder? Click **Open a vault I have** on the first screen instead.
 
 ## Cost and privacy
 
 - Hok is free. The tutor uses your own Claude or ChatGPT plan, the same as if you used it directly.
 - Your subjects, plans and progress are saved as files in your learning folder. The only thing sent anywhere is your conversation with the tutor, which goes to Claude or ChatGPT like any other chat.
+- Hok installs Claude and ChatGPT with their makers' own installers, the same ones their websites give you.
 - On a Mac, if you pick a moving wallpaper you don't already have, it downloads once from Apple.
 - You can talk instead of typing by pressing the microphone next to any text box. Your voice is turned into text on your own computer and never leaves it. The first time, Hok downloads the speech model (80 to 140 MB) and your computer asks if Hok can use the microphone. You can delete the model in Settings > Dictation.
 
@@ -83,8 +63,7 @@ If you have version 0.1.0 (back when it was called Flash), you'll need to instal
 
 ## If something goes wrong
 
-- **It says Claude Code or Codex isn't signed in.** Run `claude` (or `codex login`) in Terminal, sign in, then click **Check again** in Hok.
-- **It says Python 3 isn't installed.** Follow the Python part of step 1, then click **Check again**.
-- **It says the claude command isn't installed, even though you just installed it.** Click **Check again**. If that doesn't work, quit Hok and open it again.
+- **A setup step shows a red mark.** It says what went wrong. Click **Try again**, and Hok picks up where it stopped.
+- **The sign-in page closed, or never opened.** Click **Open again** next to the sign-in step.
 - **The tutor seems stuck.** Click the box icon at the top of the window to see what the tutor is doing.
 - **Something else.** [Open an issue](https://github.com/edisonshui/hok/issues) and say what kind of computer you're on.
