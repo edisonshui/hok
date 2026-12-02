@@ -10,7 +10,7 @@ So far Hok has been tested on Macs with Apple chips, including a brand-new Mac w
 
 ## Step 1: Download and open Hok
 
-Download the file for your computer from the [latest release page](https://github.com/edisonshui/hok/releases/latest).
+Download the file for your computer from the **Assets** list at the bottom of the [latest release page](https://github.com/edisonshui/hok/releases/latest). Mac: the `.dmg`. Windows: the `.exe`. Linux: the `.deb` or `.AppImage`. Skip the Mac `.zip`, which is what in-app updates use.
 
 Your computer will warn you the first time you open Hok. That's because I haven't paid Apple or Microsoft to verify it, not because anything is wrong. Here's how to get past the warning.
 
@@ -18,7 +18,11 @@ Your computer will warn you the first time you open Hok. That's because I haven'
 
 1. Open the `.dmg` file and drag Hok into your Applications folder.
 2. Open Hok. Your Mac says it can't check the app. Click **Done**.
-3. Open System Settings and go to Privacy & Security. Scroll down, click **Open Anyway** next to Hok, and confirm.
+
+   <img src="https://raw.githubusercontent.com/edisonshui/hok/main/app/install-pictures/mac-warning.png" width="420" alt="Hok Not Opened warning with a Done button">
+3. Open System Settings and go to Privacy & Security. Scroll down to Security, click **Open Anyway** next to Hok, and confirm.
+
+   <img src="https://raw.githubusercontent.com/edisonshui/hok/main/app/install-pictures/mac-open-anyway.png" width="520" alt="Privacy and Security, with Open Anyway next to Hok was blocked">
 4. Open Hok again. From now on it opens normally.
 
 **Windows** (the `.exe` file)
@@ -37,10 +41,18 @@ Your computer will warn you the first time you open Hok. That's because I haven'
 It takes about 2 minutes.
 
 1. Pick your tutor: **Claude**, **ChatGPT**, or both. Then click **Continue**.
+
+   <img src="https://raw.githubusercontent.com/edisonshui/hok/main/app/install-pictures/1-pick-tutor.png" width="480" alt="Welcome to Hok, with Claude and ChatGPT to pick from">
 2. Hok installs your tutor. While it does, pick a wallpaper (on a Mac) and a stone, which tints Hok's glass and the fox. You can change both later in Settings.
 3. Hok makes your learning folder, called *Hok*, in Documents.
 4. Your browser opens. Sign in to Claude or ChatGPT there, then come back to Hok. If you picked both, the second sign-in opens after the first.
 5. On the welcome screen, click **Start your first lesson** and tell your tutor what you want to learn and why, like "How vaccines work, for Friday's bio exam". The tutor asks you a few questions and then makes a plan.
+
+   <img src="https://raw.githubusercontent.com/edisonshui/hok/main/app/install-pictures/2-welcome.png" width="480" alt="Welcome screen with a Start your first lesson button">
+
+   After that, Home is where you start anything new.
+
+   <img src="https://raw.githubusercontent.com/edisonshui/hok/main/app/install-pictures/3-home.png" width="480" alt="Home, asking what do you want to learn">
 
 Already have a learning folder? Click **Open a vault I have** on the first screen instead.
 
