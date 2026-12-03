@@ -40,7 +40,8 @@ function readLine(turn, line) {
 
 const EXT = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
 const TYPE = Object.fromEntries(Object.entries(EXT).map(([t, e]) => [e, t]));
-const FILE = /^[0-9]+-[0-9]+\.(png|jpg|gif|webp)$/;
+const FILE = /^[0-9]+-(?:d[0-9]+-)?[0-9]+\.(png|jpg|gif|webp)$/;
+const MAX_PAGES = 40, MAX_FILES = 3;   // a file's page pictures (renderer/documents.js draws at most 40)
 
 function questions({ root, command, env, prompt, send, host = () => "claude", model = () => [] }) {
   const chats = path.join(root, "chats"), run = path.join(root, "run"), files = path.join(root, "files");
@@ -65,39 +66,52 @@ function questions({ root, command, env, prompt, send, host = () => "claude", mo
     return c ? { ...c, running: !!t, live: t ? t.text : "" } : null;
   }
 
-  function ask(id, text, images = []) {
+  // docs: files dropped with the message (a PDF, Word file or deck), each { name, label, size, text, pages }: the
+  // label says what the pictures are, pages are one picture per page, and text is a file's words when its pages
+  // couldn't be drawn.
+  function ask(id, text, images = [], docs = []) {
     text = String(text || "").trim();
     images = (images || []).filter((im) => im && EXT[im.type] && im.bytes).slice(0, 8);
-    if (!text && !images.length) return { error: "empty" };
+    docs = (docs || []).filter((d) => d && d.name && d.label).slice(0, MAX_FILES)
+      .map((d) => ({ name: String(d.name).slice(0, 200), label: String(d.label).slice(0, 400), size: String(d.size || "").slice(0, 60), text: String(d.text || ""), pages: (d.pages || []).filter((im) => im && EXT[im.type] && im.bytes).slice(0, MAX_PAGES) }));
+    if (!text && !images.length && !docs.length) return { error: "empty" };
     let c = id ? read(id) : null;
     if (id && !c) return { error: "missing" };
     if (c && live.has(c.id)) return { error: "busy", id: c.id };
     if (c && c.archived && !c.lesson && !c.moved) delete c.archived;   // writing to an archived chat brings it back
     const now = new Date().toISOString();
     // Nothing exists until the first message: sending it makes the chat.
-    if (!c) c = { id: crypto.randomUUID(), title: titleOf(text || "A screenshot"), created: now, started: false, messages: [] };
-    const names = images.map((im, i) => {
-      const name = `${Date.now()}-${i}.${EXT[im.type]}`;
+    if (!c) c = { id: crypto.randomUUID(), title: titleOf(text || (docs[0] && docs[0].name) || "A screenshot"), created: now, started: false, messages: [] };
+    const stamp = Date.now(), keep = (im, name) => {
       fs.mkdirSync(path.join(files, c.id), { recursive: true });
       fs.writeFileSync(path.join(files, c.id, name), Buffer.from(im.bytes));
       return name;
-    });
-    c.messages.push({ role: "you", text, at: now, ...(names.length ? { images: names } : {}) });
+    };
+    const names = images.map((im, i) => keep(im, `${stamp}-${i}.${EXT[im.type]}`));
+    const sent = docs.map((d, k) => ({ name: d.name, label: d.label, size: d.size, ...(d.text ? { text: d.text } : {}), pages: d.pages.map((im, i) => keep(im, `${stamp}-d${k}-${i}.${EXT[im.type]}`)) }));
+    c.messages.push({ role: "you", text, at: now, ...(names.length ? { images: names } : {}), ...(sent.length ? { docs: sent } : {}) });
     c.updated = now;
     save(c);
-    turn(c, text || "(a screenshot)", names.map((n) => path.join(files, c.id, n)));
+    const at = (n) => path.join(files, c.id, n);
+    turn(c, text || (sent.length ? "(a file)" : "(a screenshot)"), names.map(at), sent.map((d) => ({ ...d, pages: d.pages.map(at) })));
     changed(c.id);
     return { id: c.id };
   }
 
   // The chat so far, for a tutor that hasn't seen it: the Settings switch went from Claude Code to Codex, or back.
   const earlier = (c) => c.messages.slice(0, -1).filter((m) => m.text).map((m) => `${m.role === "you" ? "Learner" : "Tutor"}: ${m.text}`).join("\n\n");
-  function turn(c, text, images = []) {
+  function turn(c, text, images = [], docs = []) {
     const codex = host() === "codex", resumes = codex ? !!c.codexId : !!c.started, before = resumes ? "" : earlier(c);
     if (before) text = `<earlier_in_this_chat>\n${before}\n</earlier_in_this_chat>\n\n${text}`;
-    if (codex) return start(c, codexArgs(c, images), c.codexId ? `<app_instructions>\n${prompt()}\n</app_instructions>\n\n${text}` : text);
-    // Claude Code takes the message as its own stream-json, so screenshots travel as images, not as file paths.
-    const content = [...images.map((f) => ({ type: "image", source: { type: "base64", media_type: TYPE[f.split(".").pop()], data: fs.readFileSync(f).toString("base64") } })), { type: "text", text }];
+    // Codex gets every page as an attached picture, the files' pages first, and each file's line ahead of the words.
+    if (codex) {
+      const words = [...docs.map((d) => d.label + (d.text ? `\n${d.text}` : "")), text].join("\n\n");
+      return start(c, codexArgs(c, [...docs.flatMap((d) => d.pages), ...images]), c.codexId ? `<app_instructions>\n${prompt()}\n</app_instructions>\n\n${words}` : words);
+    }
+    // Claude Code takes the message as its own stream-json, so screenshots and pages travel as images, not as file
+    // paths. Each file's line sits just before its pages.
+    const image = (f) => ({ type: "image", source: { type: "base64", media_type: TYPE[f.split(".").pop()], data: fs.readFileSync(f).toString("base64") } });
+    const content = [...docs.flatMap((d) => [{ type: "text", text: d.label + (d.text ? `\n${d.text}` : "") }, ...d.pages.map(image)]), ...images.map(image), { type: "text", text }];
     const args = ["-p", ...model(), "--safe-mode", "--tools", "", "--disable-slash-commands",
       "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
       c.started ? "--resume" : "--session-id", c.id, "--append-system-prompt", prompt(),
@@ -175,7 +189,7 @@ function questions({ root, command, env, prompt, send, host = () => "claude", mo
       fs.mkdirSync(path.join(root, "handoff"), { recursive: true });
       file = path.join(root, "handoff", `${id}.md`);
       fs.writeFileSync(file, `# ${c.title}\n\nA question the learner asked before this became a lesson. What it covered, oldest first:\n\n` +
-        c.messages.map((m) => `**${m.role === "you" ? "Learner" : "Tutor"}:** ${m.text || m.error || ""}${m.images ? ` (with ${m.images.length} screenshot${m.images.length > 1 ? "s" : ""})` : ""}`).join("\n\n") + "\n");
+        c.messages.map((m) => `**${m.role === "you" ? "Learner" : "Tutor"}:** ${m.text || m.error || ""}${m.images ? ` (with ${m.images.length} screenshot${m.images.length > 1 ? "s" : ""})` : ""}${m.docs ? ` (with ${m.docs.map((d) => d.name).join(", ")})` : ""}`).join("\n\n") + "\n");
     }
     if (patch.slug && /^[a-z0-9][a-z0-9-]*$/.test(patch.slug)) c.slug = patch.slug;   // the subject the lesson became
     if (patch.offer === "no") c.offer = "no";

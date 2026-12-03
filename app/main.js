@@ -11,6 +11,7 @@ const env = require("./lib/env");
 const firstrun = require("./lib/firstrun");
 const { readLog, stripFrontmatter } = require("./lib/log");
 const { questions } = require("./lib/questions");
+const { documents } = require("./lib/documents");
 const wallpaper = require("./lib/wallpaper");
 const dictation = require("./lib/dictation");
 const update = require("./lib/update");
@@ -461,6 +462,10 @@ ipcMain.handle("image:save", (_e, bytes, type) => {
   fs.writeFileSync(file, Buffer.from(bytes));
   return file;
 });
+// A dropped PDF, Word file or deck (lib/documents.js): the window gets a PDF to draw as page pictures, or, with no
+// LibreOffice for a Word file or deck, its text and the pictures inside it.
+const DOCS = documents({ temp: path.join(app.getPath("temp"), "hok-docs"), profile: path.join(app.getPath("userData"), "libreoffice-profile") });
+ipcMain.handle("doc:prepare", (_e, bytes, name) => DOCS.prepare(bytes, name).catch((e) => ({ error: String(e.message || e) })));
 // Settles session notes left open with /learn-close, in the background and on
 // Sonnet: the skill edits a few lines, and the learner may be mid-session in the
 // terminal. Its stdin is closed at once, since `claude -p` waits on a piped stdin.
@@ -539,8 +544,8 @@ const Q = questions({
 });
 ipcMain.handle("q:list", (_e, all) => Q.list(!!all));
 ipcMain.handle("q:get", (_e, id) => Q.get(id));
-ipcMain.handle("q:ask", (_e, id, text, images) => {
-  try { return Q.ask(id || null, text, images); } catch (e) { return { error: String(e.message || e) }; }
+ipcMain.handle("q:ask", (_e, id, text, images, docs) => {
+  try { return Q.ask(id || null, text, images, docs); } catch (e) { return { error: String(e.message || e) }; }
 });
 ipcMain.handle("q:archive", (_e, id, on) => Q.archive(id, on !== false));
 ipcMain.handle("q:mark", (_e, id, patch) => Q.mark(id, patch || {}));

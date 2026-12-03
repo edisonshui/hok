@@ -796,14 +796,12 @@ function paintHome() {
   // A screenshot pasted here waits in the field, as words do (Edison, 7 Nov: jumping to a chat before sending felt
   // wrong, and laggy). Sending takes both to a new question.
   ask.addEventListener("paste", (e) => {
-    const files = [...(e.clipboardData ? e.clipboardData.items : [])].filter((i) => i.type.startsWith("image/")).map((i) => i.getAsFile());
+    const files = pastedFiles(e);
     if (!files.length) return;
     e.preventDefault();
     files.forEach(homeAddImage);
   });
-  const field = ask.closest(".h-field");
-  field.addEventListener("dragover", (e) => { if ([...e.dataTransfer.items].some((i) => i.type.startsWith("image/"))) e.preventDefault(); });
-  field.addEventListener("drop", (e) => { const f = [...e.dataTransfer.files].filter((x) => x.type.startsWith("image/")); if (f.length) { e.preventDefault(); f.forEach(homeAddImage); } });
+  dropInto(ask.closest(".h-field"), homeAddImage);
   paintHomeAtt();
   $("askSend").disabled = !ask.value.trim();
   foldReturn(!ask.value.trim(), true);
@@ -938,6 +936,7 @@ ACTIONS.ask = () => {
   const text = ($("ask") || {}).value ? $("ask").value.trim() : "";
   const att = HOME_ATT.splice(0);
   if (!text && !att.length) return;
+  if (stillReading(att)) return;
   const q = text.toLowerCase();
   const hit = !att.length && S.subjects.find((s) => q === shortTitle(s).toLowerCase() || q === s.slug || (q.length > 3 && shortTitle(s).toLowerCase().includes(q)));
   localStorage.removeItem("flash-home-draft");
@@ -947,13 +946,12 @@ ACTIONS.ask = () => {
 // Screenshots waiting in Home's field, as small thumbnails before the words.
 const HOME_ATT = [];
 function homeAddImage(file) {
-  if (!file || !file.type.startsWith("image/")) return;
-  file.arrayBuffer().then((buf) => { HOME_ATT.push({ url: URL.createObjectURL(file), bytes: new Uint8Array(buf), type: file.type }); paintHomeAtt(); if ($("ask")) $("ask").focus(); });
+  return takeFile(file, HOME_ATT, () => { paintHomeAtt(); if ($("ask")) $("ask").focus(); });
 }
 ACTIONS["home-unattach"] = (i) => { HOME_ATT.splice(+i, 1); paintHomeAtt(); if ($("ask")) $("ask").focus(); };
 function paintHomeAtt() {
   const el = $("homeAtt"), ask = $("ask"); if (!el || !ask) return;
-  el.innerHTML = HOME_ATT.map((a, i) => `<span class="att sm"><img src="${a.url}" alt="Pasted image ${i + 1}" data-view><button data-act="home-unattach" data-arg="${i}" aria-label="Remove image ${i + 1}" data-tip="Remove" data-tip-side="up">${icon("plus")}</button></span>`).join("");
+  el.innerHTML = HOME_ATT.map((a, i) => attHtml(a, i, "home-unattach", true)).join("");
   el.classList.toggle("on", HOME_ATT.length > 0);
   $("askSend").disabled = !ask.value.trim() && !HOME_ATT.length;
   foldReturn(!ask.value.trim() && !HOME_ATT.length);
@@ -969,8 +967,10 @@ let QALL = [];   // every question, archived ones too, for Search
 async function qRefresh() { [Q.list, QALL] = await Promise.all([F.questions.list(), F.questions.list(true)]); }
 const qKey = () => Q.id || "new";
 const qShow = () => { if (qPage()) { paintSide(); paintQuestion(true); } else go("question"); };
-async function askQuestion(id, text, images = []) {
-  const r = await F.questions.ask(id, text, images.map((a) => ({ type: a.type, bytes: a.bytes })));
+async function askQuestion(id, text, att = []) {
+  const images = att.filter((a) => !a.doc).map((a) => ({ type: a.type, bytes: a.bytes }));
+  const docs = att.filter((a) => a.doc).map((d) => ({ name: d.name, label: HokDocs.label(d), size: HokDocs.size(d), text: HokDocs.textBlock(d).trim(), pages: d.pages.map((p) => ({ type: p.type, bytes: p.bytes })) }));
+  const r = await F.questions.ask(id, text, images, docs);
   if (r.error) { toast(r.error === "busy" ? "The tutor is still answering. Send this once it's done." : r.error); return false; }
   await qRefresh();
   Q.id = r.id; Q.chat = await F.questions.get(r.id);
@@ -982,6 +982,7 @@ ACTIONS["question-send"] = () => {
   const box = $("qMsg"); if (!box || !Q.chat) return;
   const k = qKey(), text = box.value.trim(), att = Q.att[k] || [];
   if (!text && !att.length) return;
+  if (stillReading(att)) return;
   box.value = ""; delete Q.drafts[k]; Q.att[k] = []; paintQAttach();
   askQuestion(Q.id, text, att).then((ok) => { if (!ok) { Q.att[k] = att; if ($("qMsg")) $("qMsg").value = text; paintQAttach(); } });
 };
@@ -995,15 +996,14 @@ ACTIONS["question-archive"] = async (id) => {
 };
 ACTIONS["question-unarchive"] = async (id) => { $("toast").classList.remove("on"); await F.questions.archive(id, false); };
 function qAddImage(file) {
-  if (!file || !file.type.startsWith("image/")) return;
   const k = qKey();
-  file.arrayBuffer().then((buf) => { (Q.att[k] = Q.att[k] || []).push({ url: URL.createObjectURL(file), bytes: new Uint8Array(buf), type: file.type }); paintQAttach(); if ($("qMsg")) $("qMsg").focus(); });
+  return takeFile(file, (Q.att[k] = Q.att[k] || []), () => { paintQAttach(); if ($("qMsg")) $("qMsg").focus(); });
 }
 ACTIONS["question-unattach"] = (i) => { (Q.att[qKey()] || []).splice(+i, 1); paintQAttach(); };
 function paintQAttach() {
   const el = $("qAttach"); if (!el) return;
   const att = Q.att[qKey()] || [];
-  el.innerHTML = att.map((a, i) => `<span class="att"><img src="${a.url}" alt="Pasted image ${i + 1}" data-view><button data-act="question-unattach" data-arg="${i}" aria-label="Remove image ${i + 1}" data-tip="Remove" data-tip-side="up">${icon("plus")}</button></span>`).join("");
+  el.innerHTML = att.map((a, i) => attHtml(a, i, "question-unattach")).join("");
   el.classList.toggle("on", att.length > 0);
   qSendState();
 }
@@ -1081,7 +1081,7 @@ setInterval(() => {
   if (p.home) { if (!p.warned) { p.warned = true; toast(`Still setting up ${p.topic.slice(0, 40)}.`, { label: "See what it's doing", act: "open-term", arg: "" }); } }
   else if (qPage() && Q.id === p.id && !document.querySelector(".q-setup.slow")) paintQuestion(false);
 }, 10000);
-const qMsgHtml = (m) => m.role === "you" ? `<div class="me"><span class="bubble">${m.images ? `<span class="shots">${m.images.map((n) => `<img src="q-file:///${Q.id}/${n}" alt="Screenshot you pasted" data-view>`).join("")}</span>` : ""}${esc(m.text)}</span></div>`
+const qMsgHtml = (m) => m.role === "you" ? `<div class="me"><span class="bubble">${(m.docs || []).map((d) => fileChip(d.name, d.size, d.pages && d.pages[0] ? `q-file:///${Q.id}/${d.pages[0]}` : null)).join("")}${m.images ? `<span class="shots">${m.images.map((n) => `<img src="q-file:///${Q.id}/${n}" alt="Screenshot you pasted" data-view>`).join("")}</span>` : ""}${esc(m.text)}</span></div>`
   : m.error ? `<div class="q-err">Couldn't get an answer. ${esc(m.error)}</div>`
   : `<div class="tutor">${renderMd(qClean(m.text))}${m.stopped ? `<div class="cap">Stopped</div>` : ""}</div>`;
 const qLiveHtml = (text) => text.trim() ? renderMd(text) : `<div class="working on"><i class="spin"></i><span>Thinking</span></div>`;
@@ -1124,11 +1124,10 @@ function paintQuestion(toEnd) {
   msg.addEventListener("input", () => { Q.drafts[qKey()] = msg.value; fit(); });
   msg.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !composing(e)) { e.preventDefault(); if (!Q.chat.running) ACTIONS["question-send"](); } });
   msg.addEventListener("paste", (e) => {
-    const files = [...(e.clipboardData ? e.clipboardData.items : [])].filter((i) => i.type.startsWith("image/")).map((i) => i.getAsFile());
+    const files = pastedFiles(e);
     if (files.length) { e.preventDefault(); files.forEach(qAddImage); }
   });
-  field.addEventListener("dragover", (e) => { if ([...e.dataTransfer.items].some((i) => i.type.startsWith("image/"))) e.preventDefault(); });
-  field.addEventListener("drop", (e) => { const f = [...e.dataTransfer.files].filter((x) => x.type.startsWith("image/")); if (f.length) { e.preventDefault(); f.forEach(qAddImage); } });
+  dropInto(field, qAddImage);
   paintQAttach();
   fit();
   typeset(el);
@@ -1854,10 +1853,14 @@ async function tutorSend(message) {
     T.interrupted = 0;
     for (let i = 0; i < presses; i++) { F.pty.write("\x15"); await new Promise((r) => setTimeout(r, 30)); }
   }
-  for (const image of images) {
-    const file = await F.saveImage(image.bytes, image.type);
-    F.pty.write(`\x1b[200~${file}\x1b[201~`);
-    await new Promise((r) => setTimeout(r, 300));
+  // Claude Code attaches every picture in one paste of their paths; Codex attaches a pasted path only when it is
+  // the whole paste (both measured 2 Dec 2026, with a 3-page file). A path with a space goes alone either way.
+  const files = [];
+  for (const image of images) files.push(await F.saveImage(image.bytes, image.type));
+  const together = cfg.host !== "codex" && files.length > 1 && !files.some((f) => /\s/.test(f));
+  for (const chunk of together ? [files.join(" ")] : files) {
+    F.pty.write(`\x1b[200~${chunk}\x1b[201~`);
+    await new Promise((r) => setTimeout(r, together ? Math.max(300, 60 * files.length) : 300));
   }
   const body = images.length && text ? ` ${text}` : text;
   if (body) F.pty.write(body.includes("\n") ? `\x1b[200~${body}\x1b[201~` : body);
@@ -1961,7 +1964,7 @@ async function sendHead(slug, data) {
   }
   const items = T.queue.splice(0, take);
   const parts = items.map((i) => msgText(i.message).trim()).filter(Boolean);
-  const images = items.flatMap((i) => msgImages(i.message));
+  const all = items.flatMap((i) => msgImages(i.message)), images = [...all.filter((im) => im.page), ...all.filter((im) => !im.page)];
   const text = parts.join("\n\n");
   T.deleted = T.deleted.filter((d) => d.item.slug !== slug);
   if (!solo(head.message)) markRead(items, parts, text, slug, data, images.length > 0);
@@ -2180,8 +2183,9 @@ function paintSend() {
 ACTIONS.send = () => {
   const text = msgValue().trim();
   if (msgEmpty() && !ATT.length) { if (!QUOTE.text && composerIdle && !T.running && !T.starting) ACTIONS.ink(); return; }   // ↩ in an empty box resumes
-  const message = ATT.length ? { text, images: ATT.splice(0) } : text;
-  if (message.images) rememberSent(text, message.images);
+  if (stillReading(ATT)) return;
+  const message = ATT.length ? outgoing(text, ATT.splice(0)) : text;
+  if (message.images) rememberSent(message.text, message.images);
   paintAttach();
   const from = lineRect();
   setMsg("");
@@ -2676,32 +2680,83 @@ function escapeSession() {
 // you are sending, and go to the tutor with the message (tutorSend).
 const ATT = [];
 function addImage(file) {
-  if (!file || !file.type.startsWith("image/")) return false;
-  file.arrayBuffer().then((buf) => { ATT.push({ url: URL.createObjectURL(file), bytes: new Uint8Array(buf), type: file.type }); paintAttach(); focusMsg(); });
-  return true;
+  return takeFile(file, ATT, () => { paintAttach(); focusMsg(); });
 }
 function paintAttach() {
   const el = $("attach");
-  el.innerHTML = ATT.map((a, i) => `<span class="att"><img src="${a.url}" alt="Pasted image ${i + 1}"><button data-act="unattach" data-arg="${i}" aria-label="Remove image ${i + 1}" data-tip="Remove" data-tip-side="up">${icon("plus")}</button></span>`).join("");
+  el.innerHTML = ATT.map((a, i) => attHtml(a, i, "unattach")).join("");
   el.classList.toggle("on", ATT.length > 0);
   paintSend();
 }
 ACTIONS.unattach = (i) => { ATT.splice(Number(i), 1); paintAttach(); focusMsg(); };
 MSG.addEventListener("paste", (e) => {
   if (e.target.closest && e.target.closest("math-field")) return;
-  const files = [...(e.clipboardData ? e.clipboardData.items : [])].filter((i) => i.type.startsWith("image/")).map((i) => i.getAsFile());
+  const files = pastedFiles(e);
   e.preventDefault();
   if (files.length) return files.forEach(addImage);
   // Text arrives plain, so no formatting from a web page lands in the box.
   document.execCommand("insertText", false, (e.clipboardData && e.clipboardData.getData("text/plain")) || "");
 });
-$("composer").addEventListener("dragover", (e) => { if ([...e.dataTransfer.items].some((i) => i.type.startsWith("image/"))) e.preventDefault(); });
-$("composer").addEventListener("drop", (e) => {
-  const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith("image/"));
-  if (!files.length) return;
-  e.preventDefault();
-  files.forEach(addImage);
-});
+dropInto($("composer"), addImage);
+// ---------- files in any message box ----------
+// A picture waits as a thumbnail. A PDF, Word file or deck waits as a chip with its first page, and goes to the
+// tutor as one picture per page plus a [File …] line saying what they are (renderer/documents.js). While its pages
+// are drawn the chip says Reading, and Send waits for it.
+const ONLY = "Hok takes pictures, PDFs, Word files (.docx) and PowerPoint decks (.pptx).";
+function takeFile(file, list, paint) {
+  if (!file) return false;
+  if (file.type.startsWith("image/")) {
+    file.arrayBuffer().then((buf) => { list.push({ url: URL.createObjectURL(file), bytes: new Uint8Array(buf), type: file.type }); paint(); });
+    return true;
+  }
+  if (!HokDocs.accepts(file)) return false;
+  const slot = { doc: true, pending: true, name: file.name, pages: [] };
+  list.push(slot); paint();
+  HokDocs.read(file).then((d) => {
+    Object.assign(slot, d, { pending: false });
+    if (d.office === false) toast(`${d.name} goes as its text and the pictures inside it. To send the pages themselves, install LibreOffice.`, { label: "Get LibreOffice", act: "get-office", arg: "" });
+  }).catch((e) => { const i = list.indexOf(slot); if (i >= 0) list.splice(i, 1); toast(e.message || `Couldn't read ${file.name}.`); }).finally(paint);
+  return true;
+}
+ACTIONS["get-office"] = () => F.openExternal("https://www.libreoffice.org/download/download-libreoffice/");
+const pastedFiles = (e) => [...(e.clipboardData ? e.clipboardData.items : [])].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter((f) => f && (f.type.startsWith("image/") || HokDocs.accepts(f)));
+function dropInto(el, take) {
+  el.addEventListener("dragover", (e) => { if (HokDocs.dragHasFile(e.dataTransfer)) e.preventDefault(); });
+  el.addEventListener("drop", (e) => {
+    const files = [...e.dataTransfer.files];
+    if (!files.length) return;
+    e.preventDefault();
+    if (files.filter((f) => !take(f)).length) toast(ONLY);
+  });
+}
+function stillReading(att) {
+  const d = att.find((a) => a.pending);
+  if (d) toast(`Still reading ${d.name}. It sends once it's ready.`);
+  return !!d;
+}
+// What a message box sends: every file's pages first, then the screenshots, and the words after each file's line.
+// typed and att keep what you wrote and attached, for Edit on a message waiting in the queue.
+function outgoing(text, att) {
+  const docs = att.filter((a) => a.doc), shots = att.filter((a) => !a.doc);
+  const words = [docs.map(HokDocs.label).join(" "), text].filter(Boolean).join(" ") + docs.map(HokDocs.textBlock).join("");
+  return { text: words, images: [...docs.flatMap((d) => d.pages.map((p) => ({ ...p, page: true }))), ...shots], typed: text, att };
+}
+const FILE_LINE = /\[File ([^\]\n:]+): ([^\]\n]*)\]\s*/g, FILE_TEXT = /\n?<file name="[^"]*">[\s\S]*?<\/file>/g;
+// How many page pictures a [File …] line stands for: "12 slides", "slides 1 to 40 of 85", "the 3 pictures inside it".
+function filePages(desc) {
+  const m = desc.match(/^(?:pages|slides) 1 to (\d+)/) || desc.match(/^(\d+) (?:page|slide)/) || desc.match(/the (\d+) pictures? inside/);
+  return m ? +m[1] : 0;
+}
+function fileChip(name, size, thumb) {
+  return `<span class="file-chip">${thumb ? `<img src="${thumb}" alt="">` : icon("note", "xs")}<span>${esc(name)}</span>${size ? `<small>${esc(size)}</small>` : ""}</span>`;
+}
+function attHtml(a, i, act, sm) {
+  const remove = `<button data-act="${act}" data-arg="${i}" aria-label="Remove ${a.doc ? esc(a.name) : `image ${i + 1}`}" data-tip="Remove" data-tip-side="up">${icon("plus")}</button>`;
+  if (!a.doc) return `<span class="att${sm ? " sm" : ""}"><img src="${a.url}" alt="Pasted image ${i + 1}" data-view>${remove}</span>`;
+  const face = a.pending ? `<span class="att-face"><i class="spin"></i></span>` : a.url ? `<img src="${a.url}" alt="First page of ${esc(a.name)}" data-view>` : `<span class="att-face">${icon("note", "sm")}</span>`;
+  return `<span class="att file${sm ? " sm" : ""}${a.pending ? " pending" : ""}">${face}<span class="att-name"><b>${esc(a.name)}</b>${sm ? "" : `<small>${a.pending ? "Reading" : esc(HokDocs.size(a))}</small>`}</span>${remove}</span>`;
+}
+
 
 function paintThread(full) {
   if (LOG.tab === "note") return paintNote();
@@ -2760,7 +2815,7 @@ function logEntries() {
   return out;
 }
 function queuedHtml(q, unread) {
-  const text = msgText(q.message), shots = msgImages(q.message).map((im) => `<img src="${im.url}" alt="Screenshot you pasted">`).join("");
+  const text = msgText(q.message), shots = msgImages(q.message).filter((im) => !im.page).map((im) => `<img src="${im.url}" alt="Screenshot you pasted">`).join("");
   const bubble = `<span class="bubble">${shots ? `<span class="shots">${shots}</span>` : ""}${youText(text)}</span>`;
   if (!unread) return `<div class="me"><span class="me-b">${bubble}</span></div>`;
   return `<div class="me unread"><span class="me-b"><span class="me-acts"><button class="btn text" data-act="q-edit" data-arg="${q.id}">Edit</button><button class="btn text" data-act="q-delete" data-arg="${q.id}">Delete</button></span>${bubble}</span></div>`;
@@ -2905,9 +2960,9 @@ ACTIONS["q-edit"] = (id) => {
   const pad = b ? { left: parseFloat(getComputedStyle(b).paddingLeft), top: parseFloat(getComputedStyle(b).paddingTop) } : null;
   T.queue.splice(i, 1);
   paintThread(false);
-  const before = msgValue().trim(), text = msgText(q.message);
+  const before = msgValue().trim(), text = q.message && q.message.typed != null ? q.message.typed : msgText(q.message);
   setMsg(before ? `${text}\n${before}` : text);
-  msgImages(q.message).forEach((im) => ATT.push(im));
+  ((q.message && q.message.att) || msgImages(q.message)).forEach((im) => ATT.push(im));
   paintAttach();
   MSG.focus({ preventScroll: true });
   caretAt(MSG, "end");
@@ -3426,16 +3481,23 @@ const yourMath = (t) => String(t).replace(/\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$/g, 
 function youText(t) {
   const plain = String(t).replace(/\[Image #\d+\]\s*/g, "").trim();
   const sent = /\[Image #\d+\]/.test(t) ? [...SENT].reverse().find((x) => x.text === plain) : null;
+  // A file you sent: its [File …] line and any <file> text become one chip, and its page pictures, which come
+  // first in the message (outgoing), are left out of the bubble.
+  const files = [...String(t).matchAll(FILE_LINE)].map((m) => ({ name: m[1], pages: filePages(m[2]) }));
+  if (files.length) t = String(t).replace(FILE_TEXT, "").replace(FILE_LINE, "");
+  const skip = files.reduce((a, f) => a + f.pages, 0), chips = files.map((f) => fileChip(f.name)).join("");
   let n = 0;
   const shot = () => {
-    const i = n++, url = sent && ((sent.urls && sent.urls[i]) || (sent.names[i] && `vault-file:///${encodeURIComponent(sent.names[i])}`));
+    const i = n++;
+    if (i < skip) return "";
+    const url = sent && ((sent.urls && sent.urls[i]) || (sent.names[i] && `vault-file:///${encodeURIComponent(sent.names[i])}`));
     return url ? `<img class="shot" alt="Screenshot you sent" src="${url}">` : `<span class="shot-chip">${icon("note", "xs")}Screenshot</span>`;
   };
-  const body = (x) => yourMath(esc(x)).replace(/\[Image #\d+\]\s*/g, () => shot()).replace(/!\[\[([^\]|]+?\.(?:png|jpe?g|gif|webp))(?:\|\d+)?\]\]/gi,
-    (_, p) => `<img class="shot" alt="Screenshot you sent" src="vault-file:///${encodeURIComponent(p.replace(/&amp;/g, "&").split("/").pop())}">`).trim();
+  const body = (x) => yourMath(esc(x)).replace(/\[Image #\d+\]\s*/g, () => shot()).replace(/!\[\[([^\]|]+?\.(?:png|jpe?g|gif|webp))(?:\|\d+)?\]\]\s*/gi,
+    (_, p) => (n++ < skip ? "" : `<img class="shot" alt="Screenshot you sent" src="vault-file:///${encodeURIComponent(p.replace(/&amp;/g, "&").split("/").pop())}">`)).trim();
   // A message that asks about part of a reply opens with that part, quoted (see QUOTE).
   const q = splitQuote(t);
-  return q ? `<span class="said">${body(q.quote)}</span>${body(q.rest)}` : body(t);
+  return chips + (q ? `<span class="said">${body(q.quote)}</span>${body(q.rest)}` : body(t));
 }
 function threadEmpty() {
   const s = subj(route.slug);

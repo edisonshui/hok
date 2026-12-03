@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld("flash", {
   chooseFile: () => ipcRenderer.invoke("file:choose"),
   closeOut: (slug) => ipcRenderer.invoke("tutor:close", slug || ""),
   saveImage: (bytes, type) => ipcRenderer.invoke("image:save", bytes, type),
+  prepareDoc: (bytes, name) => ipcRenderer.invoke("doc:prepare", bytes, name),
   state: () => ipcRenderer.invoke("state:get"),
   session: (slug) => ipcRenderer.invoke("session:get", slug),
   openExternal: (url) => ipcRenderer.invoke("open:external", url),
@@ -39,7 +40,7 @@ contextBridge.exposeInMainWorld("flash", {
   questions: {
     list: (all) => ipcRenderer.invoke("q:list", !!all),
     get: (id) => ipcRenderer.invoke("q:get", id),
-    ask: (id, text, images) => ipcRenderer.invoke("q:ask", id || "", text, images || []),
+    ask: (id, text, images, docs) => ipcRenderer.invoke("q:ask", id || "", text, images || [], docs || []),
     archive: (id, on) => ipcRenderer.invoke("q:archive", id, on),
     mark: (id, patch) => ipcRenderer.invoke("q:mark", id, patch),
     stop: (id) => ipcRenderer.invoke("q:stop", id),

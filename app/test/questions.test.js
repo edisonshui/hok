@@ -97,6 +97,31 @@ test("a screenshot travels as an image to Claude Code and as a file to Codex", a
   assert.deepStrictEqual(a.Q.ask(null, "", [{ type: "text/html", bytes: png }]), { error: "empty" }, "only images count");
 });
 
+test("a file travels as its line and its pages, to Claude Code and to Codex", async () => {
+  const png = Buffer.from("89504e470d0a1a0a", "hex"), jpg = Buffer.from("ffd8ffe0", "hex");
+  const doc = { name: "Week 12.pptx", label: "[File Week 12.pptx: 2 slides, one picture per slide]", size: "2 slides", pages: [{ type: "image/png", bytes: png }, { type: "image/png", bytes: png }] };
+  const a = setup("claude"), b = setup("codex");
+  const one = a.Q.ask(null, "", [{ type: "image/jpeg", bytes: jpg }], [doc]);
+  let c = await a.done(one.id);
+  assert.strictEqual(c.title, "Week 12.pptx", "a chat with only a file is named by it");
+  const m = c.messages[0];
+  assert.deepStrictEqual([m.docs.length, m.docs[0].pages.length, m.docs[0].size, m.images.length], [1, 2, "2 slides", 1]);
+  assert.ok(m.docs[0].pages.every((n) => a.Q.imagePath(one.id, n)), "a file's pages are served like screenshots");
+  const content = JSON.parse(a.calls()[0].stdin).message.content;
+  assert.deepStrictEqual(content.map((x) => x.type), ["text", "image", "image", "image", "text"], "the line, the pages, the screenshot, the words");
+  assert.strictEqual(content[0].text, doc.label);
+  assert.strictEqual(content[3].source.media_type, "image/jpeg");
+  const two = b.Q.ask(null, "Explain slide 2", [], [{ ...doc, label: "[File notes.docx: its text below. The slides themselves couldn't be drawn]", text: "<file name=\"notes.docx\">\nKIWI\n</file>", pages: [] }]);
+  c = await b.done(two.id);
+  const call = b.calls()[0];
+  assert.match(call.stdin, /^\[File notes\.docx[^\n]*\]\n<file name="notes\.docx">\nKIWI\n<\/file>\n\nExplain slide 2$/);
+  assert.strictEqual(call.args.filter((x) => x === "-i").length, 0, "no pages, no pictures");
+  const many = { ...doc, pages: Array.from({ length: 45 }, () => ({ type: "image/png", bytes: png })) };
+  const three = b.Q.ask(null, "all", [], [many]);
+  await b.done(three.id);
+  assert.strictEqual(b.calls()[1].args.filter((x) => x === "-i").length, 40, "at most 40 pages a file");
+});
+
 test("Stop keeps what was written; a failed turn says why", async () => {
   for (const host of ["claude", "codex"]) {
     const { Q, done } = setup(host);
