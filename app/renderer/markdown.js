@@ -5,10 +5,31 @@
 
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+// A lone $ opens math only when a character other than a space follows it, and the next lone $ closes it, with a
+// character other than a space before it and no digit after it (close to pandoc's rule). Every other $ is money, and
+// is wrapped so KaTeX skips it (2 Dec 2026: "$4K-$6K" in a reply was drawn as the formula "4K-").
+function cash(h) {
+  const at = [];
+  for (let i = 0; i < h.length; i++) {
+    if (h[i] !== "$") continue;
+    if (h[i + 1] === "$") { i++; continue; }   // $$, display math
+    if (h[i - 1] !== "\\") at.push(i);
+  }
+  const money = new Set();
+  for (let k = 0; k < at.length; k++) {
+    const o = at[k], c = at[k + 1];
+    const opens = h[o + 1] && !/\s/.test(h[o + 1]), closes = c != null && !/\s/.test(h[c - 1]) && !/\d/.test(h[c + 1] || "");
+    if (opens && closes) k++;
+    else money.add(o);
+  }
+  return money.size ? h.replace(/\$/g, (m, i) => (money.has(i) ? '<span class="cash">$</span>' : m)) : h;
+}
+
 function inline(t) {
   let h = esc(t);
   const codes = [];
   h = h.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
+  h = cash(h);
   h = h.replace(/!\[\[([^\]|]+?\.(?:png|jpe?g|gif|webp|svg))(?:\|\d+)?\]\]/gi, (_, p) => {
     const name = p.replace(/&amp;/g, "&").split("/").pop(), svg = /\.svg$/i.test(name);
     // A demo (learn/system/demos.md: a picture of the thing itself, a screen or a page) is drawn to be read at the card's
@@ -137,7 +158,7 @@ async function typeset(el, onMath) {
       delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }, { left: "\\(", right: "\\)", display: false }],
       throwOnError: false,
       macros: { ...window.MATH_MACROS },
-      ignoredClasses: ["codeblock", "mermaid"],
+      ignoredClasses: ["codeblock", "mermaid", "cash"],
     });
   }
   if (onMath) onMath();
