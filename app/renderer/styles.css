@@ -1176,6 +1176,22 @@ html.glass .qchat .codeblock{background:color-mix(in srgb,var(--color-ink) 4%,tr
 .h-att{display:none;gap:6px;flex:none}
 .h-att.on{display:flex}
 .att.sm{width:36px;height:36px;border-radius:8px}
+/* A PDF, Word file or deck waiting to send: its first page, its name, and how many pages go. */
+.att.file{width:auto;max-width:240px;display:flex;align-items:center;gap:var(--space-2);padding-right:var(--space-6);background:var(--color-surface)}
+.att.file>img,.att-face{width:64px;height:64px;flex:none;object-fit:cover;object-position:top;border-right:1px solid var(--color-line);display:grid;place-items:center;color:var(--color-ink-3);background:var(--color-selected)}
+.att-name{display:flex;flex-direction:column;min-width:0}
+.att-name b{font:var(--type-ui-strong);color:var(--color-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.att-name small{font:var(--type-caption);color:var(--color-ink-3);font-variant-numeric:tabular-nums}
+.att.file.sm{max-width:180px;padding-right:var(--space-5)}
+.att.file.sm>img,.att.file.sm .att-face{width:36px;height:36px}
+.att.file.sm .att-name b{font:var(--type-caption);font-weight:600}
+.att.pending .att-face .spin{width:12px;height:12px;border-radius:50%;border:1.6px solid currentColor;border-right-color:transparent;animation:spin .9s linear infinite}
+/* A file you sent, in your bubble. */
+.file-chip{display:flex;width:fit-content;align-items:center;gap:var(--space-2);max-width:100%;padding:var(--space-1) var(--space-2) var(--space-1) var(--space-1);margin:0 0 var(--space-2);border-radius:var(--radius-chip);background:var(--color-surface);font:var(--type-caption);color:var(--color-ink-2);vertical-align:middle}
+.file-chip img{width:28px;height:28px;object-fit:cover;object-position:top;border-radius:2px;border:1px solid var(--color-line)}
+.file-chip>span{font-weight:600;color:var(--color-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-chip small{font:var(--type-caption);color:var(--color-ink-3)}
+@media (prefers-reduced-motion:reduce){.att.pending .att-face .spin{animation:none}}
 .att.sm button{top:-1px;right:-1px;width:16px;height:16px}
 .att.sm button svg.i{width:10px;height:10px}
 .att img,.bubble .shots img{cursor:zoom-in}
