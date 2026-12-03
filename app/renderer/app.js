@@ -1088,7 +1088,7 @@ const qLiveHtml = (text) => text.trim() ? renderMd(text) : `<div class="working 
 // Math in a reply still streaming draws as it arrives (Edison, 7 Nov: the formula stayed raw until the reply ended).
 // Only the math: a diagram waits for the finished reply, since half a diagram cannot be drawn.
 function qMath(el) {
-  if (window.renderMathInElement) window.renderMathInElement(el, { delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }, { left: "\\(", right: "\\)", display: false }], throwOnError: false, macros: { ...window.MATH_MACROS }, ignoredClasses: ["codeblock", "mermaid"] });
+  if (window.renderMathInElement) window.renderMathInElement(el, { delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }, { left: "\\(", right: "\\)", display: false }], throwOnError: false, macros: { ...window.MATH_MACROS }, ignoredClasses: ["codeblock", "mermaid", "cash"] });
   else typeset(el);
 }
 function paintQuestion(toEnd) {
