@@ -22,7 +22,7 @@ function shellPath() {
     .filter(Boolean).join(path.delimiter);
   if (isWin) return Promise.resolve(process.env.PATH || "");
   return new Promise((resolve) => {
-    const marker = "__FLASH_PATH__";
+    const marker = "__HOK_PATH__";
     execFile(loginShell(), ["-ilc", `printf '${marker}%s${marker}' "$PATH"`], { timeout: 5000, env: process.env },
       (error, stdout) => {
         const m = String(stdout || "").match(new RegExp(`${marker}(.*)${marker}`));

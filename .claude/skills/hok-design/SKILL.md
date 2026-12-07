@@ -1,13 +1,13 @@
 ---
-name: flash-design
-description: Brand rules for Flash, the vault's Electron desktop app (sidebar, Home, Session thread, skill map, badges). Use when designing, building, restyling, or reviewing any Flash screen or UI part, or when picking a Flash color, font, size, icon, or motion.
+name: hok-design
+description: Brand rules for Hok, the vault's Electron desktop app (sidebar, Home, Session thread, skill map, badges). Use when designing, building, restyling, or reviewing any Hok screen or UI part, or when picking a Hok color, font, size, icon, or motion.
 ---
 
-# Flash design
+# Hok design
 
-Flash is a calm tool: a quiet, precise app that gets out of the way while you learn for hours. Small color does the talking. It tells you which subject you are in and how urgent or how finished something is. What to press is ink. Everything else is grey.
+Hok is a calm tool: a quiet, precise app that gets out of the way while you learn for hours. Small color does the talking. It tells you which subject you are in and how urgent or how finished something is. What to press is ink. Everything else is grey.
 
-The source is "Flash brand guideline v1, Calm tool" (26 Oct 2026), `.scratch/flash-brand/guideline/flash-brand-guideline.pdf`, built from `guideline.html` in the same folder by `build.py`. Its mockups are the visual target. Edison approved every row on 26 Oct 2026.
+The source is "Flash brand guideline v1, Calm tool", made while the app was still called Flash (26 Oct 2026), `.scratch/flash-brand/guideline/flash-brand-guideline.pdf`, built from `guideline.html` in the same folder by `build.py`. Its mockups are the visual target. Edison approved every row on 26 Oct 2026.
 
 To change a color, font, size, rule, or component, use the brand-guideline skill's change flow.
 
@@ -133,9 +133,8 @@ Copy states a fact or names an action. Write "3 to repair" and "Paused at 17:26"
 
 Ask Edison, or pick and say so in your report.
 
-- **Name.** Flash is the working name, and Edison is fine with it for now (26 Oct 2026).
 - **Code font.** Geist Mono is common in AI-built apps. Edison will decide later. Figtree stays.
-- **Other surfaces.** This skill covers the Flash desktop app only. The Obsidian notes and the planned phone app keep Vault v0.2 until Edison decides.
+- **Other surfaces.** This skill covers the Hok desktop app only. The Obsidian notes and the planned phone app keep Vault v0.2 until Edison decides.
 - **Undrawn screens.** Skill map, Progress, All skills, Dashboard, and Settings have layouts in [screens.md](screens.md) but no mockup. Mark each as a judgment call until Edison has seen it.
 
 ## Checklist

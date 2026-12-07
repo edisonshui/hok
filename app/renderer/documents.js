@@ -45,7 +45,7 @@
   // A File in; { doc, name, pages, total, text?, office? } out, ready for the message box. Throws with a reason.
   async function read(file) {
     const name = file.name || "file";
-    const r = await window.flash.prepareDoc(new Uint8Array(await file.arrayBuffer()), name);
+    const r = await window.hok.prepareDoc(new Uint8Array(await file.arrayBuffer()), name);
     if (r.error) throw new Error(r.error);
     if (r.pdf) {
       const { total, pages: p } = await pages(new Uint8Array(r.pdf)).catch((e) => { throw new Error(`Couldn't read ${name}: ${e.message}.`); });

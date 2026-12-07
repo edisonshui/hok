@@ -1,6 +1,6 @@
-# Flash components
+# Hok components
 
-This file gives every UI part as HTML and CSS for Flash's Electron renderer (`app/renderer/`). Take every value from [tokens.css](tokens.css). The snippets render together in `.scratch/flash-brand/components/preview.html`, which `build.py` in that folder regenerates from this file. Rebuild it after editing a snippet and look at the screenshot.
+This file gives every UI part as HTML and CSS for Hok's Electron renderer (`app/renderer/`). Take every value from [tokens.css](tokens.css). The snippets render together in `.scratch/flash-brand/components/preview.html`, which `build.py` in that folder regenerates from this file. Rebuild it after editing a snippet and look at the screenshot.
 
 Markup uses `${ic("name")}` from [icons.js](icons.js), which returns an inline SVG. In a static file, paste the SVG from `icons/<name>.svg` instead.
 
@@ -49,7 +49,7 @@ The sidebar holds screens on top, subjects in the middle, and Today and the stre
 
 ```html
 <aside class="sidebar">
-  <div class="brand"><span class="mark">…bolt svg…</span><b class="lbl">Flash</b><button class="icon-btn" aria-label="Search and commands">${ic("search")}</button></div>
+  <div class="brand"><span class="mark">…bolt svg…</span><b class="lbl">Hok</b><button class="icon-btn" aria-label="Search and commands">${ic("search")}</button></div>
   <nav>
     <a class="nav-row on">${ic("home")}<span class="lbl">Home</span></a>
     <a class="nav-row">${ic("skills")}<span class="lbl">All skills</span></a>
@@ -111,7 +111,7 @@ A subject's drawn icon in its color on a tint of that color. It is the only plac
 
 ## Header islands
 
-Two islands float over the top of the Session panel. The left island holds the subject switcher and the three tabs. The right island holds the status line and icon buttons for Note, Terminal, and the plan panel. With the sidebar hidden, the left island starts with the Flash mark, which goes Home. The thread scrolls under a 64px fade.
+Two islands float over the top of the Session panel. The left island holds the subject switcher and the three tabs. The right island holds the status line and icon buttons for Note, Terminal, and the plan panel. With the sidebar hidden, the left island starts with the Hok mark, which goes Home. The thread scrolls under a 64px fade.
 
 ```html
 <div class="islands">

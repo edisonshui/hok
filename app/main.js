@@ -1,4 +1,4 @@
-// Flash: the main process. It owns the window, the tutor's terminal (the
+// Hok: the main process. It owns the window, the tutor's terminal (the
 // learner's own `claude` or `codex`, run in their vault), and every read of the
 // vault. It writes no learning record: records change only through the tutor.
 
@@ -41,7 +41,7 @@ function saveConfig() {
 }
 
 let win = null;
-let quitting = false;   // true once Flash has decided to quit; until then ⌘Q and closing ask the window first
+let quitting = false;   // true once Hok has decided to quit; until then ⌘Q and closing ask the window first
 let PATH = process.env.PATH;
 let tools = { python: null, tutor: null, problems: [] };
 // The learner's tools: their login shell's PATH, plus where the official installers put claude and codex, plus the
@@ -450,12 +450,12 @@ ipcMain.handle("pty:running", () => !!term);
 ipcMain.on("pty:write", (_e, data) => { if (term) term.write(data); });
 ipcMain.on("pty:resize", (_e, { cols, rows }) => { if (term && cols > 0 && rows > 0) try { term.resize(cols, rows); } catch { /* exiting */ } });
 ipcMain.handle("pty:stop", () => { stopTerminal(); return true; });
-// A pasted image goes to the tutor as a file: Flash saves it to a temp folder
+// A pasted image goes to the tutor as a file: Hok saves it to a temp folder
 // and the renderer pastes the file's path, which Claude Code attaches as an
 // image ([Image #N]). Your clipboard is left alone.
 let imageCount = 0;
 ipcMain.handle("image:save", (_e, bytes, type) => {
-  const dir = path.join(app.getPath("temp"), "flash-images");
+  const dir = path.join(app.getPath("temp"), "hok-images");
   fs.mkdirSync(dir, { recursive: true });
   const ext = { "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" }[type] || "png";
   const file = path.join(dir, `${Date.now()}-${++imageCount}.${ext}`);
@@ -734,7 +734,7 @@ function createWindow() {
   setTimeout(reveal, 5000);
   win.on("resize", savePlaceSoon);
   win.on("move", savePlaceSoon);
-  // Closing the window keeps Flash and the tutor running, like Messages; the Dock
+  // Closing the window keeps Hok and the tutor running, like Messages; the Dock
   // brings it back where you were. Off the Mac there is no Dock, so closing quits.
   win.on("close", (e) => {
     if (quitting) return;
@@ -743,8 +743,8 @@ function createWindow() {
     if (process.platform !== "darwin") return requestQuit();
     if (win.isFullScreen()) { win.once("leave-full-screen", () => win.hide()); win.setFullScreen(false); } else win.hide();
   });
-  if (!app.isPackaged || process.env.FLASH_SHOTS) win.webContents.on("console-message", (e) => { if (e.level !== "info" && e.level !== "debug") console.log(`[window ${e.level}] ${e.message} (${e.sourceId}:${e.lineNumber})`); });
-  if (process.env.FLASH_SHOTS) win.webContents.once("did-finish-load", () => shots(process.env.FLASH_SHOTS));
+  if (!app.isPackaged || process.env.HOK_SHOTS) win.webContents.on("console-message", (e) => { if (e.level !== "info" && e.level !== "debug") console.log(`[window ${e.level}] ${e.message} (${e.sourceId}:${e.lineNumber})`); });
+  if (process.env.HOK_SHOTS) win.webContents.once("did-finish-load", () => shots(process.env.HOK_SHOTS));
   win.on("focus", () => send("window:focus"));
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) shell.openExternal(url); return { action: "deny" }; });
   win.webContents.on("will-navigate", (e, url) => { if (!url.startsWith("file:")) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
@@ -774,22 +774,22 @@ ipcMain.on("quit:now", () => quitNow());
 ipcMain.on("quit:waiting", (_e, on) => { if (win && !win.isDestroyed()) win.webContents.setBackgroundThrottling(!on); });
 ipcMain.on("window:show", () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } });
 ipcMain.on("window:hide", () => { if (win && !win.isDestroyed()) win.hide(); });
-// Home's "seen" record: what Home last showed you, line by line, in Flash's own
+// Home's "seen" record: what Home last showed you, line by line, in Hok's own
 // data folder and never the vault, so motion can mark only what changed.
 const SEEN = path.join(app.getPath("userData"), "home-seen.json");
 ipcMain.handle("seen:get", () => { try { return JSON.parse(fs.readFileSync(SEEN, "utf8")); } catch { return {}; } });
 ipcMain.handle("seen:set", (_e, lines) => { try { fs.mkdirSync(path.dirname(SEEN), { recursive: true }); fs.writeFileSync(SEEN, JSON.stringify(lines)); } catch { /* best effort */ } return true; });
 
-// Development only: FLASH_SHOTS=<dir> FLASH_STEPS='<js>;;<js>' npm start runs
+// Development only: HOK_SHOTS=<dir> HOK_STEPS='<js>;;<js>' npm start runs
 // each step in the window and saves a screenshot after it, then quits.
 async function shots(dir) {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   fs.mkdirSync(dir, { recursive: true });
-  const steps = (process.env.FLASH_STEPS || "0").split(";;");
-  await wait(Number(process.env.FLASH_WAIT || 2500));
+  const steps = (process.env.HOK_STEPS || "0").split(";;");
+  await wait(Number(process.env.HOK_WAIT || 2500));
   for (let i = 0; i < steps.length; i++) {
     try { await win.webContents.executeJavaScript(steps[i]); } catch (e) { console.error("step", i, e.message); }
-    await wait(Number(process.env.FLASH_STEP_WAIT || 1500));
+    await wait(Number(process.env.HOK_STEP_WAIT || 1500));
     const image = await win.webContents.capturePage();
     fs.writeFileSync(path.join(dir, `${String(i).padStart(2, "0")}.png`), image.toPNG());
   }
@@ -859,7 +859,7 @@ app.whenReady().then(async () => {
   if (powerMonitor) powerMonitor.on("shutdown", () => { quitting = true; });
 });
 app.on("window-all-closed", () => { if (process.platform !== "darwin") quitNow(); });
-// ⌘Q, the Dock's Quit, or logging out. Flash asks only while the tutor is writing;
+// ⌘Q, the Dock's Quit, or logging out. Hok asks only while the tutor is writing;
 // otherwise it lets the quit through untouched, so a Mac logout or restart is never
 // cancelled. (Holding a quit back cancels the logout that asked for it.)
 app.on("will-quit", () => { if (frLogin) frLogin.cancel(); if (UPD) UPD.swapAtQuit(); });   // a sign-in left waiting would outlive the app; the new Hok moves in once this one has gone

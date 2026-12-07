@@ -1,4 +1,4 @@
-# Flash screens
+# Hok screens
 
 This file gives each screen's layout and its one hard rule. Every screen sits in the [window](components.md#window): the sidebar, the white panel, and on Session the plan panel. The guideline draws Home and Session (pages 11 and 12). The other screens are not drawn yet. Lay them out from the patterns below, and mark each one as a judgment call in your report until Edison has seen it.
 
@@ -61,6 +61,6 @@ Hard rule: one action per state.
 
 ## Settings
 
-Settings opens as a sheet over the current screen on the scrim, with a float shadow (`openSettings`). It has sections of label, control, and a one-line caption: appearance, your name, tutor, rewards, and the vault folder. Flash cannot switch rewards itself. The rewards row says to ask the tutor, who edits the `rewards:` line in `learn/me/preferences.md`.
+Settings opens as a sheet over the current screen on the scrim, with a float shadow (`openSettings`). It has sections of label, control, and a one-line caption: appearance, your name, tutor, rewards, and the vault folder. Hok cannot switch rewards itself. The rewards row says to ask the tutor, who edits the `rewards:` line in `learn/me/preferences.md`.
 
 Hard rule: every setting takes effect at once, without a save button. The appearance thumbnails draw from the tokens, never from raw hex.

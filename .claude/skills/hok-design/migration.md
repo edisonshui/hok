@@ -1,6 +1,6 @@
 # Moving the app to this theme
 
-Until 27 Oct 2026, Flash's renderer ran the Vault v0.1 and v0.2 "Holo light" theme, with Bricolage Grotesque and Atkinson Hyperlegible. On that date it moved to this theme by the steps below. Read this file when you port code from an older branch, not when you design a screen.
+Until 27 Oct 2026, Hok's renderer ran the Vault v0.1 and v0.2 "Holo light" theme, with Bricolage Grotesque and Atkinson Hyperlegible. On that date it moved to this theme by the steps below. Read this file when you port code from an older branch, not when you design a screen.
 
 ## Steps
 

@@ -1,5 +1,5 @@
 /*
- * Flash design tokens, "Calm tool" (guideline v1, 26 Oct 2026).
+ * Hok design tokens, "Calm tool" (guideline v1, 26 Oct 2026).
  * Light is option C (cool mist), night is option E (graphite dim), with color
  * strategy 4 (subject color, ink actions, status color). Edison picked all three
  * on 26 Oct 2026. On 26 Oct 2026, after a benchmark of the 18 apps on Mobbin's
@@ -7,7 +7,7 @@
  * bubbles for his own messages, a white reading panel in a grey frame, a white
  * selected row, and softer night status colors. Every value the app and the guideline use lives here.
  * Each color has one job, written beside it. Night values sit under
- * [data-theme="night"], the attribute Flash's applyTheme() sets.
+ * [data-theme="night"], the attribute Hok's applyTheme() sets.
  */
 
 :root, [data-theme="light"] {  /* the light block also answers to data-theme="light", so a light preview can sit inside night mode */

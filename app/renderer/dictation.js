@@ -3,7 +3,7 @@
 // what you said where the caret is; Esc throws it away. The speech becomes text on this computer
 // (dictate-worker.js, lib/dictation.js). The first press asks to download the speech model once.
 (function () {
-  const F = window.flash;
+  const F = window.hok;
   if (!F || !F.dictation) { window.Dictate = { toggle() {}, active: () => false }; return; }
   const MAX_SECONDS = 180;   // a dictation stops itself after three minutes
   let kind = null;           // "gpu" or "cpu": which encoder this computer runs (lib/dictation.js)

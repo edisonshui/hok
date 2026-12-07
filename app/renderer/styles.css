@@ -1,4 +1,4 @@
-/* Flash, built from the flash-design skill ("Calm tool", guideline v1, 26 Oct 2026).
+/* Hok, built from the hok-design skill ("Calm tool", guideline v1, 26 Oct 2026).
    Every color, size, radius, shadow, and duration comes from tokens.css. */
 
 /* The type: IBM Plex Sans for every word, IBM Plex Mono for code and keys (Edison, 28 Oct: "just use one typeface that
@@ -532,7 +532,7 @@ a.lnk{color:var(--color-ink);text-decoration:underline;text-decoration-thickness
 .side-foot .side-label{margin-top:12px}
 
 
-/* ---------- motion (flash-design Motion; impeccable animate, 27 Oct 2026) ---------- */
+/* ---------- motion (hok-design Motion; impeccable animate, 27 Oct 2026) ---------- */
 /* The fold is one motion (setSide in app.js). While it runs the window wears fold-open or fold-close, which give the
    columns, the panel's margin and the sidebar the fold's spring; the plan panel keeps --duration-base. Closing, the
    columns head for their new size at once (to-icons, to-bare) while the labels fade, and the folded layout takes over

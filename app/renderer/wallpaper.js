@@ -4,7 +4,7 @@
 // seen. Everywhere else, and on battery, it holds still on the frame it was showing (Edison, 10 Nov: sessions hold
 // still; "hold a still frame" on battery). Sessions get a slightly thicker glass for reading (Edison, 10 Nov).
 (function () {
-  const F = window.flash;
+  const F = window.hok;
   if (!F || !F.wall) { window.Wall = { route() {}, reload() {}, stone() {} }; return; }
   const MAC = F.platform === "darwin";   // pictures and Aerials come from macOS; other systems always show the stone glass
   const root = document.documentElement;
