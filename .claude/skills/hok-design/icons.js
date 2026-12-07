@@ -1,4 +1,4 @@
-// Flash icon set, drawn by Claude and picked by Edison on 26 Oct 2026 (option A,
+// Hok icon set, drawn by Claude and picked by Edison on 26 Oct 2026 (option A,
 // tinted tile). 24px grid, 2px margin, round caps and joins, no fills. Stroke
 // width is set per size by the --icon-* tokens, so every line lands near 1.4px.
 // search, sidebar, check, and send keep the shapes of the Vault icon set, whose

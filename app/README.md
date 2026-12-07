@@ -5,8 +5,6 @@ log, and your progress in one window. It runs your own `claude` (or `codex`)
 in your vault folder, so every hook, skill, and record rule works as it does in
 a plain terminal. The app writes no learning record; the tutor does.
 
-The code still says `flash` in places (the package name, `window.flash`): that was the old app's working name.
-
 ## What you need
 
 - A copy of the learning vault (a folder with `learn/` and `.claude/hooks/`).
@@ -90,7 +88,7 @@ python3 ../.claude/hooks/test_hooks.py    # learn-status.py --json, with the res
 To screenshot screens while developing, list steps separated by `;;`:
 
 ```sh
-FLASH_SHOTS=/tmp/shots FLASH_STEPS="go('dashboard');;go('system')" npm start
+HOK_SHOTS=/tmp/shots HOK_STEPS="go('dashboard');;go('system')" npm start
 ```
 
 Each step runs in the window, then a PNG lands in `/tmp/shots` and the app quits.

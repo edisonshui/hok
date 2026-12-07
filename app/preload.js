@@ -8,7 +8,7 @@ const on = (channel) => (fn) => {
   return () => ipcRenderer.removeListener(channel, listener);
 };
 
-contextBridge.exposeInMainWorld("flash", {
+contextBridge.exposeInMainWorld("hok", {
   platform: process.platform,
   info: () => ipcRenderer.invoke("app:info"),
   config: () => ipcRenderer.invoke("config:get"),

@@ -48,7 +48,7 @@ function generalize(text) {
   return text;
 }
 // The owner's own build tools, left out of the starter; a starter file that still points at one is a dead reference.
-const LEFT_OUT_SKILLS = ["flash-design", "vault-design", "verify-vault", "plan-checkpoint", "impeccable", "encode-lessons"];
+const LEFT_OUT_SKILLS = ["hok-design", "vault-design", "verify-vault", "plan-checkpoint", "impeccable", "encode-lessons"];
 
 // What marks a line as the owner's: names, accounts, school, courses, and the slugs of their subjects.
 function ownerMarks(vault) {

@@ -1,6 +1,6 @@
 ---
 name: learn-close
-description: Close out a subject the learner is finished with (settle any session left open, then mark it done), or with no argument settle every session left open. Use when Edison is done with a subject or wants old sessions settled, or when Flash's Close out button runs it.
+description: Close out a subject the learner is finished with (settle any session left open, then mark it done), or with no argument settle every session left open. Use when Edison is done with a subject or wants old sessions settled, or when Hok's Close out button runs it.
 argument-hint: [subject slug, or empty to settle every open session]
 allowed-tools: Read, Edit, Glob, Bash(date *), Bash(python3 .claude/hooks/learn-status.py*)
 ---

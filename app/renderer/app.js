@@ -1,11 +1,15 @@
-// Flash: the window. Screens are drawn from learn-status.py --json. The tutor
+// Hok: the window. Screens are drawn from learn-status.py --json. The tutor
 // runs in a real terminal that opens in a drawer; the Session thread is read
 // from the subject's log.md, and the composer types into the terminal.
-// Design rules: .claude/skills/flash-design.
+// Design rules: .claude/skills/hok-design.
 "use strict";
 
 const { esc, inline, renderMd, typeset } = window.MD;
-const F = window.flash;
+const F = window.hok;
+// Drafts and sent-image names saved before the rename used "flash-" keys. Move each to its "hok-" key once.
+for (const k of ["home-draft", "drafts", "joined", "sent-images"]) {
+  try { const v = localStorage.getItem(`flash-${k}`); if (v !== null && localStorage.getItem(`hok-${k}`) === null) localStorage.setItem(`hok-${k}`, v); localStorage.removeItem(`flash-${k}`); } catch {}
+}
 if (F.onZoom) F.onZoom((z) => { document.documentElement.style.setProperty("--z", z); document.documentElement.classList.toggle("zoomed", z !== 1); });   // main.js fitZoom: what lines up with the traffic lights divides by it
 if (F.onDisplay) F.onDisplay((d) => document.documentElement.classList.toggle("big", !!(d && d.big)));   // main.js fitZoom: what lines up with the traffic lights divides by it
 const $ = (id) => document.getElementById(id);
@@ -108,7 +112,7 @@ function prettyModel(m) {
 }
 
 // The ranking speaks the vault's own words ("nodes", "s01 note"). The app says
-// what happens instead (flash-design, Voice).
+// what happens instead (hok-design, Voice).
 function plain(found) {
   const s = found.subject ? subj(found.subject) : null;
   let reason = String(found.reason || "").replace(/\*/g, "");
@@ -256,7 +260,7 @@ function render() {
   typeset($("screen"));
 }
 
-// A refresh that changes nothing repaints nothing (flash-design principle 5):
+// A refresh that changes nothing repaints nothing (hok-design principle 5):
 // put() sets the markup only when it differs from what is on screen.
 function put(el, html) {
   const h = String(hash(html));
@@ -786,11 +790,11 @@ function paintHome() {
   if (!changed) { if (homeArrive) settleHome(); return; }
   const ask = $("ask");
   // Home's field keeps half-typed words across quits, as subjects do (rule 5).
-  ask.value = localStorage.getItem("flash-home-draft") || "";
+  ask.value = localStorage.getItem("hok-home-draft") || "";
   const typed = () => {
     $("askSend").disabled = !ask.value.trim() && !HOME_ATT.length;
     foldReturn(!ask.value.trim() && !HOME_ATT.length);
-    if (ask.value.trim()) localStorage.setItem("flash-home-draft", ask.value); else localStorage.removeItem("flash-home-draft");
+    if (ask.value.trim()) localStorage.setItem("hok-home-draft", ask.value); else localStorage.removeItem("hok-home-draft");
   };
   ask.addEventListener("input", typed);
   // A screenshot pasted here waits in the field, as words do (Edison, 7 Nov: jumping to a chat before sending felt
@@ -852,7 +856,7 @@ function foldReturn(show, now) {
 // ---------- Home: motion marks a change ----------
 // Home settles in only the lines that changed since you last saw them. A line is
 // compared as words, so "Tomorrow" turning "Today" settles once. What you saw is
-// kept in Flash's own data folder, never the vault (spec, Home on launch).
+// kept in Hok's own data folder, never the vault (spec, Home on launch).
 let SEEN_HOME = null;   // loaded at boot
 const homeLines = () => [...document.querySelectorAll("#screen [data-line]")];
 const lineWords = (el) => (el.dataset.words != null ? el.dataset.words : el.textContent).replace(/\s+/g, " ").trim();
@@ -939,9 +943,9 @@ ACTIONS.ask = () => {
   if (stillReading(att)) return;
   const q = text.toLowerCase();
   const hit = !att.length && S.subjects.find((s) => q === shortTitle(s).toLowerCase() || q === s.slug || (q.length > 3 && shortTitle(s).toLowerCase().includes(q)));
-  localStorage.removeItem("flash-home-draft");
+  localStorage.removeItem("hok-home-draft");
   if (hit) return ACTIONS.resume(hit.slug);
-  askQuestion(null, text, att).then((ok) => { if (!ok) { HOME_ATT.push(...att); paintHomeAtt(); if ($("ask")) $("ask").value = text; localStorage.setItem("flash-home-draft", text); } });
+  askQuestion(null, text, att).then((ok) => { if (!ok) { HOME_ATT.push(...att); paintHomeAtt(); if ($("ask")) $("ask").value = text; localStorage.setItem("hok-home-draft", text); } });
 };
 // Screenshots waiting in Home's field, as small thumbnails before the words.
 const HOME_ATT = [];
@@ -1718,7 +1722,7 @@ const ANSI = /\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[
 const TRUST_ASK = /Yes,Itrustthisfolder|Trustthisfolder\?.*Trustandcontinue/;
 // The vault's hook files a message under a subject only after /learn-start,
 // /learn-resume, or /learn-practice names it, and stops after /learn-end's turn.
-// Flash follows the same rule so a message never lands outside the thread.
+// Hok follows the same rule so a message never lands outside the thread.
 const ROUTE_CMD = /^\s*[/$]learn-(start|resume|practice)\s+([A-Za-z0-9][A-Za-z0-9_.-]*)/;
 const END_CMD = /^\s*[/$]learn-end(?:\s|$)/;
 function noteRoute(text) {
@@ -1831,8 +1835,8 @@ async function startTutor(prompt) {
 // Type into the running tutor as the learner would: the text, then Return.
 // Several lines go in as one bracketed paste, so the first line break does not send.
 // After Esc, Claude Code puts the interrupted message back in its input box, where
-// Flash can't see it. Ctrl+U deletes one screen line or line break per press, and
-// an extra press on an empty box does nothing, so Flash presses it generously.
+// Hok can't see it. Ctrl+U deletes one screen line or line break per press, and
+// an extra press on an empty box does nothing, so Hok presses it generously.
 // Each press goes alone: sent in one burst with the text, Claude Code reads the
 // whole burst as a paste and Return no longer sends.
 // A message is its text, or { text, images } when screenshots were pasted. Each
@@ -1884,7 +1888,7 @@ function inputLine() {
   return "";
 }
 // What the learner says on a subject's Session goes to that subject. When no
-// session is open for it (never resumed, or saved with /learn-end), Flash
+// session is open for it (never resumed, or saved with /learn-end), Hok
 // resumes first and sends the message once the tutor is quiet.
 const OWN_ROUTE = /^\s*[/$]learn-(start|resume|practice|review|end)\b/;
 const IS_CMD = /^\s*[/$]learn-/;
@@ -2552,7 +2556,7 @@ MSG.addEventListener("input", () => { lastTyped = Date.now(); ARRIVE.flush(); af
 function fadeTop() { MSG.classList.toggle("fade-top", MSG.scrollTop > 0); }
 MSG.addEventListener("scroll", fadeTop);
 // A half-typed reply stays with its subject, across switching and quitting.
-const DRAFTS = (() => { try { return JSON.parse(localStorage.getItem("flash-drafts") || "{}"); } catch { return {}; } })();
+const DRAFTS = (() => { try { return JSON.parse(localStorage.getItem("hok-drafts") || "{}"); } catch { return {}; } })();
 let draftSlug;   // the subject the box holds a draft for; undefined before Session first opens
 let draftTimer = null;
 const ATT_BY = {};
@@ -2562,13 +2566,13 @@ function saveDraft() {
   if (draftSlug === undefined) return;
   const v = msgValue();
   if (v.trim()) DRAFTS[draftKey(draftSlug)] = v; else delete DRAFTS[draftKey(draftSlug)];
-  localStorage.setItem("flash-drafts", JSON.stringify(DRAFTS));
+  localStorage.setItem("hok-drafts", JSON.stringify(DRAFTS));
 }
 function saveDraftSoon() { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraft, 250); }
 function loadDraft(slug) {
   if (draftSlug === slug) return;
   saveDraft();
-  // Pasted images stay with their subject too, while Flash is open.
+  // Pasted images stay with their subject too, while Hok is open.
   if (draftSlug !== undefined) ATT_BY[draftKey(draftSlug)] = ATT.splice(0);
   draftSlug = slug;
   ATT.push(...(ATT_BY[draftKey(slug)] || []));
@@ -2807,7 +2811,7 @@ function logEntries() {
   if (T.trust) out.push({ key: "x:trust", html: trustHtml() });
   else if (T.stuck) out.push({ key: "x:stuck", html: stuckHtml() });
   // Yours that the tutor has just read wait here until the log shows them, so
-  // nothing blinks between Flash sending them and the hook writing them down.
+  // nothing blinks between Hok sending them and the hook writing them down.
   T.read.filter((r) => r.slug === LOG.slug).forEach((r) => r.items.forEach((q) => { if (!solo(q.message)) out.push({ key: `x:q${q.id}`, html: queuedHtml(q, false), mine: true, noEnter: true }); }));
   const unread = T.queue.filter((q) => q.slug === LOG.slug && !solo(q.message));
   unread.forEach((q) => out.push({ key: `x:q${q.id}`, html: queuedHtml(q, true), mine: true, noEnter: true }));
@@ -2824,13 +2828,13 @@ function queuedHtml(q, unread) {
 // Compared without pasted images, which the log writes as [Image #N] or an embed.
 const norm = (t) => String(t || "").replace(/\[Image #\d+\]/g, "").replace(/!\[\[[^\]]+\]\]/g, "").replace(/\s+/g, " ").trim();
 // Joined messages, by their text, so the log shows them as the run you sent.
-const JOINED = (() => { try { return JSON.parse(localStorage.getItem("flash-joined") || "{}"); } catch { return {}; } })();
+const JOINED = (() => { try { return JSON.parse(localStorage.getItem("hok-joined") || "{}"); } catch { return {}; } })();
 function rememberJoin(text, parts) {
   if (parts.length < 2) return;
   JOINED[norm(text)] = parts;
   const keys = Object.keys(JOINED);
   keys.slice(0, Math.max(0, keys.length - 50)).forEach((k) => delete JOINED[k]);
-  localStorage.setItem("flash-joined", JSON.stringify(JOINED));
+  localStorage.setItem("hok-joined", JSON.stringify(JOINED));
 }
 const youCount = (data, text) => {
   const n = norm(text), convos = (data && data.conversations) || [];
@@ -3132,7 +3136,7 @@ function whenWords(d) {
 // names the skill, because naming the idea before you answer is a hint (spec, 1 Nov).
 const CONF = ["Guess", 50, 60, 70, 80, 90, 100];
 const confWord = (c) => (c === "Guess" ? "guess" : `${c}%`);
-const CARDS = new Map();   // per card, while Flash is open: your pick, how sure, why, and what you sent
+const CARDS = new Map();   // per card, while Hok is open: your pick, how sure, why, and what you sent
 const OPT_LINE = /^([A-Z])\.\s+(.*)$/;
 const WARM = /^warm-?up\b(?:\s+(\d+)\s+of\s+(\d+))?\s*(?:·\s*(.+))?$/i;
 function parseCheck(it) {
@@ -3442,8 +3446,8 @@ window.addEventListener("keydown", cardKeys, true);
 // Images you sent, so a bubble can show them at once. Claude Code logs a pasted
 // image as [Image #N], and the hook swaps in the saved file only a turn later.
 // The hook names that file by the first 16 hex digits of the image's SHA-256,
-// so the names kept here still find it after Flash restarts.
-const SENT = (() => { try { return JSON.parse(localStorage.getItem("flash-sent-images") || "[]"); } catch { return []; } })();
+// so the names kept here still find it after Hok restarts.
+const SENT = (() => { try { return JSON.parse(localStorage.getItem("hok-sent-images") || "[]"); } catch { return []; } })();
 async function rememberSent(text, images) {
   const names = await Promise.all(images.map(async (im) => {
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", im.bytes));
@@ -3452,7 +3456,7 @@ async function rememberSent(text, images) {
   }));
   SENT.push({ text: text.trim(), names, urls: images.map((im) => im.url) });
   SENT.splice(0, Math.max(0, SENT.length - 50));
-  localStorage.setItem("flash-sent-images", JSON.stringify(SENT.map(({ text: t, names: n }) => ({ text: t, names: n }))));
+  localStorage.setItem("hok-sent-images", JSON.stringify(SENT.map(({ text: t, names: n }) => ({ text: t, names: n }))));
 }
 // A fraction in your sentence is drawn full size (\dfrac, locked 31 Oct), but one in a
 // limit or an exponent stays script size: inside _ or ^, and anything braced after them.
@@ -4494,7 +4498,7 @@ function paintError(state) {
 // veil cancels, and ⌘Q again quits now. If the reply ends while you decide, the
 // question answers itself.
 let quitCard = null;     // the card while it is up
-let quitAfter = false;   // "Quit after this reply": the window has gone; Flash waits for the tutor
+let quitAfter = false;   // "Quit after this reply": the window has gone; Hok waits for the tutor
 F.onQuitRequest(() => {
   F.quitAck();
   if (quitCard || quitAfter) return quitNow();   // ⌘Q again
@@ -4515,7 +4519,7 @@ function unreadToDrafts() {
     DRAFTS[k] = [...texts, had].filter(Boolean).join("\n\n");
     if (k === draftKey(draftSlug)) setMsg(DRAFTS[k]);   // the box and the saved draft stay the same words
   });
-  localStorage.setItem("flash-drafts", JSON.stringify(DRAFTS));
+  localStorage.setItem("hok-drafts", JSON.stringify(DRAFTS));
 }
 function askQuit() {
   F.showWindow();
@@ -4552,12 +4556,12 @@ function answerQuit(a) {
   setTimeout(() => {
     // The reply already ended: quit now, and anything still waiting goes back into its draft.
     if (a === "finished") return quitNow();
-    // Otherwise the window goes now, with its card, and Flash leaves once the tutor is done.
+    // Otherwise the window goes now, with its card, and Hok leaves once the tutor is done.
     quitAfter = true; F.quitWaiting(true); F.hideWindow();
     quitCard = null; $("scrim").classList.remove("veil"); $("scrim").style.opacity = ""; closeOverlay();
   }, 900);
 }
-// Brought back from the Dock while it waited: you want Flash, so it stays.
+// Brought back from the Dock while it waited: you want Hok, so it stays.
 function keepOpen() {
   if (!quitAfter) return;
   quitAfter = false; F.quitWaiting(false);
@@ -4578,7 +4582,7 @@ function sayInPlace(card, text) {
   });
 }
 // Quit after this reply: the tutor reads anything still waiting first, answers it,
-// and Flash quits once the terminal has been quiet for 1.5s. Messages a picker is
+// and Hok quits once the terminal has been quiet for 1.5s. Messages a picker is
 // holding stay unsent and go back into their drafts.
 setInterval(() => {
   if (!quitAfter) return;

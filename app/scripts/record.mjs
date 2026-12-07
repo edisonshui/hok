@@ -24,11 +24,11 @@ delete env.ELECTRON_RUN_AS_NODE;   // set by some agent tools; it stops Electron
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(path.join(outDir, "frames"), { recursive: true });
 
-// Its own profile folder: a Flash already open would otherwise hold the
+// Its own profile folder: a Hok already open would otherwise hold the
 // single-instance lock and close this copy. The real config is copied in so
 // the same vault shows.
-const profile = fs.mkdtempSync(path.join(os.tmpdir(), "flash-record-"));
-const realConfig = path.join(os.homedir(), "Library", "Application Support", "Flash", "config.json");
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "hok-record-"));
+const realConfig = path.join(os.homedir(), "Library", "Application Support", "Hok", "config.json");
 if (fs.existsSync(realConfig)) fs.copyFileSync(realConfig, path.join(profile, "config.json"));
 const app = await electron.launch({ args: [appDir, `--user-data-dir=${profile}`], env });
 const page = await app.firstWindow();
