@@ -165,3 +165,9 @@ Pick one.
   const q = readLog(log)[0].items.find((x) => x.kind === "question");
   assert.equal(q.withdrawn, false);
 });
+
+test("a compaction summary logged as the learner's message is hidden", () => {
+  const log = `## Conversation — 2026-12-08\n\n> [!quote] You · 15:27\n> break\n\nBack after break.\n\n> [!quote] You · 16:22\n> This session is being continued from a previous conversation that ran out of context.\n>\n> Summary:\n\n> [!quote] You · 22:24\n> /learn-resume ealc\n`;
+  const yours = readLog(log)[0].items.filter((x) => x.kind === "you").map((x) => x.text);
+  assert.deepEqual(yours, ["break", "/learn-resume ealc"]);
+});
