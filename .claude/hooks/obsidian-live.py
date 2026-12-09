@@ -226,7 +226,9 @@ def read_transcript(path, vault=None):
                     item["text"] for item in entries if item["key"] in reply_keys)
                 entries = [item for item in entries if item["key"] not in reply_keys]
                 reply_id, reply_keys = None, []
-            if row.get("isSidechain") or row.get("isMeta"):
+            # A compaction summary is a user row Claude Code writes for the model, not
+            # something you typed (8 Dec: EALC 275 showed one as your message).
+            if row.get("isSidechain") or row.get("isMeta") or row.get("isCompactSummary"):
                 continue
             kind = row.get("type")
             if kind not in ("assistant", "user"):

@@ -2518,6 +2518,22 @@ eq("and the streamed draft did not stop the transcript from being adopted",
    [item["text"] for item in state["current"]], ["next"])
 
 
+section("read_transcript — a compaction summary is not your message")
+JSONL = VAULT / "conv-compact.jsonl"
+JSONL.write_text("\n".join(json.dumps(row) for row in [
+    {"type": "user", "uuid": "c1", "timestamp": "2026-12-08T22:20:00Z",
+     "message": {"content": [{"type": "text", "text": "break"}]}},
+    {"type": "user", "uuid": "c2", "parentUuid": "c1", "isCompactSummary": True,
+     "isVisibleInTranscriptOnly": True, "timestamp": "2026-12-08T22:22:52Z",
+     "message": {"role": "user", "content": "This session is being continued from a previous conversation that ran out of context."}},
+    {"type": "assistant", "uuid": "c3", "timestamp": "2026-12-08T22:23:10Z",
+     "message": {"id": "mc", "content": [{"type": "text", "text": "Back to Monkey."}]}},
+]))
+entries, _ = olive.read_transcript(str(JSONL))
+eq("the summary row is dropped and the rest is kept",
+   [(item["role"], item["text"]) for item in entries], [("You", "break"), ("Claude", "Back to Monkey.")])
+
+
 # ------------- the within-item control, J2 and J4 (PLAN-2026-09-22.md, session 6)
 
 # Both applications were deferred twice for the same reason: an absolute
