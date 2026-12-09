@@ -14,6 +14,10 @@ const MODEL = /^\*[^*]+·[^*]+\*$/;
 // message. It is plumbing, not something the learner said (cs124-quiz9, 2026-10-26).
 const HOOK_NOISE = /^(PreToolUse|PostToolUse):\S+ hook error/;
 
+// Claude Code's compaction summary, which hooks before 9 Dec 2026 logged as the
+// learner's message. It is written for the tutor and would only distract (8 Dec, EALC 275).
+const COMPACT_SUMMARY = /^This session is being continued from a previous conversation/;
+
 function stripFrontmatter(text) {
   if (!text.startsWith("---\n")) return text;
   const end = text.indexOf("\n---", 4);
@@ -56,6 +60,7 @@ function parseLog(text) {
       if (kind === "quote") kind = label.startsWith("Your answer") ? "answer" : "you";
       const text = block.join("\n").trim();
       if (kind === "answer" && HOOK_NOISE.test(text)) continue;
+      if (kind === "you" && COMPACT_SUMMARY.test(text)) continue;
       // The whole title too: a check's ("Warm-up 1 of 2 · HW23") is not a label and a time.
       convo.items.push({ kind, label, time, title: title.trim(), text });
     }
