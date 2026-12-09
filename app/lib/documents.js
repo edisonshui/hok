@@ -18,7 +18,7 @@ const MAX_PICTURES = 40;               // the same cap as pages (Edison, 2 Dec 2
 // Where LibreOffice keeps its converter on each system, when it was installed the usual way.
 function findOffice({ platform = process.platform, env = process.env, exists = fs.existsSync } = {}) {
   const places = platform === "darwin"
-    ? ["/Applications/LibreOffice.app/Contents/MacOS/soffice", path.join(env.HOME || "", "Applications/LibreOffice.app/Contents/MacOS/soffice")]
+    ? ["/Applications/LibreOffice.app/Contents/MacOS/soffice", path.posix.join(env.HOME || "", "Applications/LibreOffice.app/Contents/MacOS/soffice")]
     : platform === "win32"
       ? [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, "Programs")]
         .filter(Boolean).map((p) => path.win32.join(p, "LibreOffice", "program", "soffice.exe"))
