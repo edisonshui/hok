@@ -305,7 +305,9 @@ svg.i.dn{width:13px;height:13px;color:var(--color-ink-3)}
 
 /* ---------- session: thread ---------- */
 .thread-scroll{flex:1;min-height:0;overflow-y:auto;position:relative;z-index:2;overflow-anchor:auto}
-.thread{max-width:var(--reading-max);margin:0 auto;padding:74px 24px max(200px,calc(var(--dock-h,0px) + 40px));font:var(--type-reading);color:var(--color-read)}
+/* The thread ends 24px above the dock, where the jump to the end lands (endTop in app.js), so it never scrolls on into
+   empty space (Edison, 10 Dec: "being able to scroll down when there's nothing else below"). It was max(200px, dock + 40px). */
+.thread{max-width:var(--reading-max);margin:0 auto;padding:74px 24px calc(var(--dock-h,0px) + 24px);font:var(--type-reading);color:var(--color-read)}
 .thread .item.enter{animation:enter var(--duration-message) var(--ease-out)}
 @keyframes enter{from{opacity:0;transform:translateY(4px)}}
 .tutor{margin:10px 0}
