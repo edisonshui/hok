@@ -27,6 +27,7 @@ import save_note  # noqa: E402
 IDLE_SECONDS = 15 * 60      # a longer gap means the learner stepped away
 BREAK_SECONDS = 45 * 60     # the working block from learn/me/preferences.md
 REMIND_SECONDS = 20 * 60    # re-offer a break this often after the first
+PACE_SECONDS = BREAK_SECONDS // 2   # the pace check, halfway through each working block (Edison, 10 Dec 2026)
 CLOCK_KEEP = 50             # session clocks retained in clocks.json
 PENDING_KEEP = 2            # undelivered notices held per session
 NOTICE_KEEP = 20            # standing log notices held per conversation
@@ -359,6 +360,19 @@ def break_notice(block, active):
             % (minutes(block), since))
 
 
+def pace_notice(block, active):
+    # Edison, 10 Dec 2026: plans did not fit the time they were given, and nobody said so until the session
+    # ended. Halfway through each block the tutor holds the plan up against the clock while there is still
+    # time to choose. Restarts and slow topics need no rule of their own: the clock already measured them.
+    return ("Pace check: %d minutes into this working block (%d active in the session). At the next point "
+            "where no question is open, tell the learner in at most two lines where the session stands: the "
+            "topics finished since the block began against what the plan's session group expected by now, and "
+            "the plan's remaining Core minutes against the time left before the deadline or budget. If behind, offer one named cut "
+            "(an If-time topic, or the last practice problem of an easier topic) or keeping on, and let the "
+            "learner choose. A cut goes into plan.md at /learn-end (learn/system/workflow.md, Pace check)."
+            % (minutes(block), minutes(active)))
+
+
 def update_clock(vault, runtime, state, kind):
     """Time the session note this turn belongs to, and hand back anything to say.
 
@@ -422,7 +436,7 @@ def update_clock(vault, runtime, state, kind):
             gone = away or took_break
             clock["idle" if gone else "active"] = clock.get("idle" if gone else "active", 0.0) + gap
             if gone:
-                clock["block"], clock["block_announced"] = 0.0, 0
+                clock["block"], clock["block_announced"], clock["block_paced"] = 0.0, 0, False
             else:
                 clock["block"] += gap
         clock["last_user"] = stamp.isoformat()
@@ -433,6 +447,9 @@ def update_clock(vault, runtime, state, kind):
         if away:
             pending.append(away_notice(gap, active, clock.get("idle", 0.0)))
         block, announced = clock["block"], clock["block_announced"]
+        if PACE_SECONDS <= block < BREAK_SECONDS and not clock.get("block_paced"):
+            clock["block_paced"] = True
+            pending.append(pace_notice(block, active))
         if block >= BREAK_SECONDS + announced * REMIND_SECONDS:
             clock["block_announced"] = announced + 1
             clock["announced"] = clock.get("announced", 0) + 1

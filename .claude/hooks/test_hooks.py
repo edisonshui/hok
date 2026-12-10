@@ -401,7 +401,8 @@ outs = []
 for _ in range(4):
     rewind(K20, 12 * 60); outs.append(turn("working"))
 eq("48 minutes of work offers a break, with no since-the-break wording before any break",
-   ("48 minutes of active working time, away" in outs[-1], any(outs[:-1])), (True, False))
+   ("48 minutes of active working time, away" in outs[-1], [bool(o) for o in outs[:-1]]), (True, [False, True, False]))
+eq("the only earlier notice is the pace check, at 24 minutes", outs[1].startswith("Pace check: 24 minutes"), True)
 rewind(K20, 30 * 60); turn("back from a long break")
 eq("a break past 15 minutes starts the block over", round(clocks()[K20]["block"]), 0)
 for _ in range(3):
@@ -411,6 +412,23 @@ eq("36 minutes after the break offers nothing, though the session total is 84",
 rewind(K20, 12 * 60); out = turn("more")
 eq("at 48 minutes after the break the offer names that block, not the session total",
    ("48 minutes of active working time since the last break (96 in the whole session)" in out), True)
+
+section("clock — a pace check halfway through each working block (10 Dec 2026)")
+fresh(); note("oop", "s22")
+K22 = "oop/s22"
+turn("/learn-resume oop"); turn("start")
+rewind(K22, 12 * 60); first = turn("working")
+eq("12 minutes in, no pace check yet", first, "")
+rewind(K22, 12 * 60); out = turn("working")
+eq("past 22.5 minutes the pace check arrives, naming the block and the session",
+   out.startswith("Pace check: 24 minutes into this working block (24 active in the session)"), True)
+rewind(K22, 12 * 60)
+eq("it comes once per block", turn("working"), "")
+rewind(K22, 30 * 60); turn("back from a long break")
+eq("a break resets it", clocks()[K22].get("block_paced"), False)
+rewind(K22, 12 * 60); turn("working"); rewind(K22, 12 * 60); out = turn("working")
+eq("so the next block gets its own pace check",
+   out.startswith("Pace check: 24 minutes into this working block (60 active in the session)"), True)
 
 section("clock — a short break checkpointed with /learn-end break counts as a break")
 fresh(); note("oop", "s21")
