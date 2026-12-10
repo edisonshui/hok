@@ -2133,13 +2133,15 @@ function resumeTyped(s) {
   const found = S.ranked.find((x) => x.subject === s.slug && x.kind !== "Repair") || { command: `learn-resume ${s.slug}`, subject: s.slug };
   return s.status === "done" ? command(`learn-practice ${s.slug}`) : found.typed || command(found.command);
 }
-// Hint, Check me, Break, and End while the tutor runs. When it doesn't, the dock
+// Check me, Break, and End while the tutor runs. When it doesn't, the dock
 // holds the screen's one filled button, unless the empty thread already does.
+// No Hint button (Edison, 10 Dec: "I don't think it's necessary"): it only sent "Can I have a hint?", which he types.
+// The Session menu and the command menu still have "Ask for a hint", with no shortcut (10 Dec: he deleted ⌘/).
 function paintActs() {
   const s = subj(route.slug), el = $("acts");
   if (T.running || T.starting) {
     inkAction = null; composerIdle = null;
-    const acts = [["hint", "hint", "Hint", key("/")], ["check", "checkme", "Check me", key("J")], ["break", "pause", "Break", key("B")], ["end", "end", "End", keyShift("E")]];
+    const acts = [["check", "checkme", "Check me", key("J")], ["break", "pause", "Break", key("B")], ["end", "end", "End", keyShift("E")]];
     el.innerHTML = acts.map(([a, ic, label, k]) => `<button class="btn text" data-act="${a}" data-tip="${k}" data-tip-side="up" ${T.running ? "" : "disabled"}>${icon(ic, "sm")}${label}</button>`).join("");
     return;
   }
@@ -2445,6 +2447,9 @@ function makeChip(latex, box = MSG) {
   chip.append(mf);
   mf.mathVirtualKeyboardPolicy = "manual";
   mf.defaultMode = "inline-math";
+  // An empty slot is a medium square (U+25FB), not MathLive's ▢: the ▢ is as tall as the slot itself, so under a √ it
+  // touched the root's top line (Edison, 10 Dec screenshot). The smaller square leaves a gap and reads the same in a fraction.
+  mf.placeholderSymbol = "\u25FB";
   mf.addEventListener("mount", () => {
     mf.inlineShortcuts = { ...mf.inlineShortcuts, ...GREEK_ANYWHERE };   // the getter throws before mount
     const css = document.createElement("style");
@@ -3900,7 +3905,7 @@ function openPalette() {
   const session = [
     { label: "Start a review", ic: "review", run: ACTIONS.review, keys: key("R") },
     { label: "Check me", ic: "checkme", run: ACTIONS.check, keys: key("J") },
-    { label: "Ask for a hint", ic: "hint", run: ACTIONS.hint, keys: key("/") },
+    { label: "Ask for a hint", ic: "hint", run: ACTIONS.hint },
     { label: "Ask about the selected words", ic: "hint", run: ACTIONS["ask-sel"], keys: key("L"), more: true },
     { label: "Take a break", ic: "pause", run: ACTIONS.break, keys: key("B") },
     { label: "End and save the session", ic: "end", run: ACTIONS.end, keys: keyShift("E") },
@@ -4687,7 +4692,12 @@ document.addEventListener("keydown", (e) => {
   }
   if (e.key === "Escape" && $("scrim").classList.contains("on")) { closeOverlay(); e.preventDefault(); }
   else if (e.key === "Escape" && route.name === "session" && !MSG.contains(document.activeElement) && !document.activeElement.closest(".xterm")) { if (escapeSession()) e.preventDefault(); }
-  else if (route.name === "session" && !T.drawer && !$("scrim").classList.contains("on") && typesIntoBox(e)) focusMsg();
+  else if (route.name === "session" && !T.drawer && !$("scrim").classList.contains("on") && typesIntoBox(e)) {
+    focusMsg();
+    // A $ typed from outside the box opens a math box, as it does inside: the key used to land as a plain $, so the
+    // first $ "won't activate the math format" and he backspaced and typed it again (Edison, 10 Dec).
+    if (e.key === "$" && !composing(e) && window.MathLive) { e.preventDefault(); insertMath(MSG); }
+  }
 });
 // Typing anywhere on Session lands in the box: focus moves there on the keydown,
 // so the key itself types the character (and ⌘V pastes there).
