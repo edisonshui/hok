@@ -393,7 +393,7 @@ a.lnk{color:var(--color-ink);text-decoration:underline;text-decoration-thickness
 /* Math chips in the message box: MathLive fields drawn like inline code, without its menu or keyboard toggles. */
 /* Baseline, not middle (12 Nov, Edison: the 1/2 sat wrong): the math's baseline is the words' baseline, so x sits on the line with them. */
 /* A chip is never wider than its box: long math wraps inside it before an = (mathSteps in app.js; 16 Nov). */
-:is(.composer,.cc-field) .chip-wrap{display:inline-block;vertical-align:baseline;max-width:100%}
+:is(.composer,.cc-field) .chip-wrap{display:inline-block;vertical-align:baseline;max-width:100%;margin:3px 0}   /* 10 Dec: chips on two wrapped lines touched; the margin opens a gap between the lines */
 /* 12 Nov: at rest a chip is a soft tint with no edge, so math reads as part of the line; the edge comes back
    while you type in it. The sqrt you type under keeps the ink (MathLive drew it blue). */
 :is(.composer,.cc-field) math-field{display:inline-block;vertical-align:baseline;min-width:22px;margin:0 1px;padding:2px 7px;border-radius:6px;border:1px solid transparent;background:var(--color-action-soft);color:var(--color-ink);font-size:21px;outline:none;max-width:100%;box-sizing:border-box;
@@ -1564,10 +1564,12 @@ html.big .home-fox{height:72px}   /* 15 Nov, Edison on the laptop: 72px is "a li
 html.glass .ask-sel{background:var(--glass-float);-webkit-backdrop-filter:blur(30px) saturate(1.4);backdrop-filter:blur(30px) saturate(1.4);border-color:transparent;box-shadow:inset 0 1px 0 var(--glass-edge),inset 0 0 0 .5px var(--glass-rim),0 10px 28px -12px rgba(0,0,0,.35)}
 html.glass .ask-sel:hover{background:linear-gradient(var(--color-selected),var(--color-selected)),var(--glass-float)}
 @media (prefers-reduced-motion:reduce){.ask-sel.on{animation:none}}
-.ask-quote{display:none;align-items:flex-start;gap:6px}
+.ask-quote{display:none;flex-direction:column;gap:8px}
 .ask-quote.on{display:flex}
+.ask-quote .q-row{display:flex;align-items:flex-start;gap:6px}
 .ask-quote .q-t{flex:1;min-width:0;border-left:2px solid color-mix(in srgb,var(--color-ink-3) 55%,transparent);padding-left:10px;font:var(--type-ui);color:var(--color-ink-2);white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ask-quote .icon-btn{width:24px;height:24px;flex:none;margin:-3px -4px 0 0}
+.bubble .said+.said{margin-top:8px}
 .bubble .said{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;border-left:2px solid color-mix(in srgb,var(--color-ink-3) 55%,transparent);padding-left:10px;margin:2px 0 6px;color:var(--color-ink-2);font-size:14px;line-height:21px}
 
 /* first run (24 Nov 2026, round 4): onboarding like the Mac's own setup. One centred step per screen under a

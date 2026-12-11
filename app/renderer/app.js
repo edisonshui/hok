@@ -2174,7 +2174,7 @@ function paintSend() {
   const send = $("send");
   if (!send) return;
   const stop = busy() && msgEmpty() && !ATT.length;
-  const resume = !stop && composerIdle && !T.running && !T.starting && msgEmpty() && !ATT.length && !QUOTE.text;   // a pinned quote waits for your words
+  const resume = !stop && composerIdle && !T.running && !T.starting && msgEmpty() && !ATT.length && !QUOTE.list.length;   // a pinned quote waits for your words
   send.classList.toggle("resume", !!resume);
   if (resume) {
     send.dataset.act = "ink"; send.setAttribute("aria-label", composerIdle); send.dataset.tip = `${composerIdle}  ${key("↩")}`; send.dataset.tipSide = "up";
@@ -2188,7 +2188,7 @@ function paintSend() {
 }
 ACTIONS.send = () => {
   const text = msgValue().trim();
-  if (msgEmpty() && !ATT.length) { if (!QUOTE.text && composerIdle && !T.running && !T.starting) ACTIONS.ink(); return; }   // ↩ in an empty box resumes
+  if (msgEmpty() && !ATT.length) { if (!QUOTE.list.length && composerIdle && !T.running && !T.starting) ACTIONS.ink(); return; }   // ↩ in an empty box resumes
   if (stillReading(ATT)) return;
   const message = ATT.length ? outgoing(text, ATT.splice(0)) : text;
   if (message.images) rememberSent(message.text, message.images);
@@ -2262,7 +2262,13 @@ function mathSteps(html) {
   }
   return t.innerHTML;
 }
-const CHIP_WRAP_CSS = `.ML__latex,.ML__base{white-space:normal!important;width:auto!important}.ML__base{display:inline!important}
+// Two spacing fixes inside a chip (Edison, 10 Dec screenshots): the cursor after an integral's limits stood against
+// the lower limit, so it sits 3px further right; and a fraction's letters touched its bar (opp over hyp), so the top
+// rises and the bottom drops a little. Only the drawing moves, not the layout, so nothing around it shifts.
+const CHIP_WRAP_CSS = `.ML__caret::after{left:2px!important}
+  .ML__mfrac>.ML__vlist-t>.ML__vlist-r>.ML__vlist>.ML__center:last-child{transform:translateY(-.08em)}
+  .ML__mfrac>.ML__vlist-t>.ML__vlist-r>.ML__vlist>.ML__center:first-child{transform:translateY(.06em)}
+  .ML__latex,.ML__base{white-space:normal!important;width:auto!important}.ML__base{display:inline!important}
   .hok-step{display:inline-block;white-space:nowrap}:host(.long-step) .hok-step{white-space:normal}:host(.wrapped) .hok-step{margin-block:.18em}`;
 function fitSteps(mf) {
   const math = mf.shadowRoot && mf.shadowRoot.querySelector("[part=container]");
@@ -2281,18 +2287,26 @@ const plainLatex = (v) => v.replace(/\\differentialD(?![A-Za-z])/g, "\\mathrm{d}
 // so every helper below takes the box it works in; the message box is the default.
 const boxOf = (node) => (node && node.closest && node.closest(".mbox")) || MSG;
 // ---------- asking about part of a reply ----------
-// Select words in a tutor reply and an "Ask about this" button floats above them (15 Nov, Edison: "reply to specific
-// sections of the tutors chat to talk about it more"). Pressing it, or ⌘L, pins the words above the message box; the
-// message then starts with them as a Markdown quote ("> …"), which the tutor reads as the part you mean, the log keeps
-// as one nested quote, and your bubble shows as a quiet quote over what you wrote. Math in the words goes as its LaTeX.
-const QUOTE = { text: "" };
+// Select words in a tutor reply and a "Reply" button floats above them (15 Nov, Edison: "reply to specific
+// sections of the tutors chat to talk about it more"; 10 Dec: "Ask about this" with a lightbulb was too much for one
+// button). Pressing it, or ⌘L, pins the words above the message box; the message then starts with them as a Markdown
+// quote ("> …"), which the tutor reads as the part you mean, the log keeps as a nested quote, and your bubble shows as
+// a quiet quote over what you wrote. Math in the words goes as its LaTeX. Each new selection adds another quote, in
+// the order you picked them (10 Dec: "reply to multiple things within the text"), and each has its own ×.
+const QUOTE = { list: [] };
+const QUOTES_MAX = 6;
 const QUOTE_MAX = 1200;
 const quoteLines = (t) => String(t).split("\n").map((l) => (l.trim() ? `> ${l}` : ">")).join("\n");
+// The quotes a message opens with, one per Markdown quote block (blocks are split by a blank line), and the rest.
 function splitQuote(text) {
-  const t = String(text || ""), m = /^(?:>[^\n]*(?:\n|$))+/.exec(t);
-  if (!m) return null;
-  const quote = m[0].split("\n").filter((l) => l.startsWith(">")).map((l) => l.replace(/^> ?/, "")).join("\n").trim();
-  return quote ? { quote, rest: t.slice(m[0].length).replace(/^\s*\n/, "") } : null;
+  let t = String(text || ""), m;
+  const quotes = [];
+  while ((m = /^(?:>[^\n]*(?:\n|$))+/.exec(t))) {
+    const quote = m[0].split("\n").filter((l) => l.startsWith(">")).map((l) => l.replace(/^> ?/, "")).join("\n").trim();
+    if (quote) quotes.push(quote);
+    t = t.slice(m[0].length).replace(/^[ \t]*\n/, "");
+  }
+  return quotes.length ? { quotes, rest: t.replace(/^\s*\n/, "") } : null;
 }
 // The selection as text, if it sits in tutor replies: a formula it touches comes whole, as $LaTeX$ from KaTeX's own copy
 // of its source, so "the $\rho^2\sin\phi$ part" reaches the tutor as math and not as a jumble of glyphs.
@@ -2332,19 +2346,22 @@ function selectedQuote() {
 function paintQuote() {
   const el = $("quote");
   if (!el) return;
-  el.classList.toggle("on", !!QUOTE.text);
-  el.innerHTML = QUOTE.text ? `<span class="q-t">${yourMath(esc(QUOTE.text))}</span><button class="icon-btn" data-act="unquote" aria-label="Remove the quote" data-tip="Remove  Esc" data-tip-side="up">${icon("x", "sm")}</button>` : "";
-  if (QUOTE.text) typeset(el);
+  const n = QUOTE.list.length;
+  el.classList.toggle("on", !!n);
+  el.innerHTML = QUOTE.list.map((q, i) => `<div class="q-row"><span class="q-t">${yourMath(esc(q))}</span><button class="icon-btn" data-act="unquote" data-arg="${i}" aria-label="Remove this quote" data-tip="${i === n - 1 ? "Remove  Esc" : "Remove"}" data-tip-side="up">${icon("x", "sm")}</button></div>`).join("");
+  if (n) typeset(el);
 }
-ACTIONS.unquote = () => { QUOTE.text = ""; paintQuote(); saveDraftSoon(); paintSend(); focusMsg(); };
-// The last words the button was offered for, so ⌘K's "Ask about the selected words" still has them after the
+// No index removes the last quote (Esc); the × on a quote removes that one.
+ACTIONS.unquote = (i) => { QUOTE.list.splice(i == null || i === "" ? -1 : +i, 1); paintQuote(); saveDraftSoon(); paintSend(); focusMsg(); };
+// The last words the button was offered for, so ⌘K's "Reply to the selected words" still has them after the
 // palette's search box takes the selection away.
 const ASK = { el: null, last: "", at: 0 };
 ACTIONS["ask-sel"] = () => {
   const text = selectedQuote() || (Date.now() - ASK.at < 60000 ? ASK.last : "");
   if (!text) return toast("Select words in a tutor reply first, then ask about them.");
   if (route.name !== "session") go("session");
-  QUOTE.text = text; ASK.last = ""; ASK.at = 0;
+  if (!QUOTE.list.includes(text)) { QUOTE.list.push(text); if (QUOTE.list.length > QUOTES_MAX) QUOTE.list.shift(); }
+  ASK.last = ""; ASK.at = 0;
   paintQuote();
   getSelection().removeAllRanges(); hideAsk();
   MSG.focus({ preventScroll: true }); caretAt(MSG, "end");
@@ -2358,8 +2375,8 @@ function placeAsk() {
   if (!ASK.el) {
     ASK.el = document.createElement("button");
     ASK.el.className = "ask-sel";
-    ASK.el.dataset.act = "ask-sel"; ASK.el.dataset.tip = `Ask about this  ${key("L")}`; ASK.el.dataset.tipSide = "up";
-    ASK.el.innerHTML = `${icon("hint", "sm")}Ask about this`;
+    ASK.el.dataset.act = "ask-sel"; ASK.el.dataset.tip = `Reply to this  ${key("L")}`; ASK.el.dataset.tipSide = "up";
+    ASK.el.innerHTML = `${icon("reply", "sm")}Reply`;
     ASK.el.addEventListener("mousedown", (e) => e.preventDefault());   // pressing it keeps the words selected
     document.body.append(ASK.el);
   }
@@ -2383,7 +2400,7 @@ document.addEventListener("keyup", (e) => { if (e.shiftKey && route.name === "se
 document.addEventListener("selectionchange", () => { if (ASK.el && ASK.el.classList.contains("on") && !selectedQuote()) hideAsk(); });
 $("threadScroll").addEventListener("scroll", () => { if (ASK.el && (ASK.el.classList.contains("on") || ASK.at)) requestAnimationFrame(() => { if (selectedQuote()) placeAsk(); }); }, { passive: true });
 // A quoted part of a tutor reply rides above the box and goes first in the message, as a Markdown quote (see QUOTE).
-function msgValue() { const body = boxValue(MSG); return QUOTE.text ? `${quoteLines(QUOTE.text)}\n\n${body}` : body; }
+function msgValue() { const body = boxValue(MSG); return QUOTE.list.length ? `${QUOTE.list.map(quoteLines).join("\n\n")}\n\n${body}` : body; }
 function boxValue(box) {
   let out = "";
   const walk = (node) => {
@@ -2402,7 +2419,7 @@ const msgEmpty = () => !boxValue(MSG).trim();
 // A message with $…$ in it comes back as text and chips, and a leading quote goes back above the box.
 function setMsg(text) {
   const q = splitQuote(text);
-  QUOTE.text = q ? q.quote : "";
+  QUOTE.list = q ? q.quotes : [];
   setBox(MSG, q ? q.rest : text); paintQuote(); afterMsgInput();
 }
 function setBox(box, text) {
@@ -2592,6 +2609,14 @@ new ResizeObserver(() => {
   $("session").style.setProperty("--dock-h", `${$("dock").offsetHeight}px`);
   if (near) b.scrollTop = b.scrollHeight;
 }).observe($("dock"));
+// ⌘I (Ctrl+I on Windows and Linux) inside a chip types upright words, like opp over hyp, instead of italic letters
+// that read as variables multiplied together (Edison, 10 Dec). With words selected it makes them upright or italic
+// again; with nothing selected it turns word mode on or off from the cursor on, the way ⌘I starts italics in a document.
+const uprightKey = (e) => e.key.toLowerCase() === "i" && !e.shiftKey && !e.altKey && (isMac() ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
+function toggleUpright(chip) {
+  if (!chip.selectionIsCollapsed) chip.applyStyle({ variantStyle: "up" }, { operation: "toggle" });
+  else chip.executeCommand(["switchMode", chip.mode === "text" ? "math" : "text"]);
+}
 // Capture phase, so a chip's keys are handled before MathLive sees them.
 // The keys every math box shares: inside a chip, and stepping into one from the words beside it. True when handled.
 function chipKeys(e, box) {
@@ -2602,6 +2627,7 @@ function chipKeys(e, box) {
       if (!chip.value.trim()) { const c = chip.chip || chip, at = c.previousSibling; c.remove(); box.focus(); if (at) caretAt(at, "after"); document.execCommand("insertText", false, "$"); }
       else leaveChip(chip, "after");
     } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leaveChip(chip, "after"); }
+    else if (uprightKey(e)) { e.preventDefault(); e.stopPropagation(); toggleUpright(chip); }
     else if (e.key === "Enter" && !e.shiftKey && !composing(e) && box === MSG) { e.preventDefault(); e.stopPropagation(); ACTIONS.send(); }
     else if ((e.key === "Backspace" || e.key === "Delete") && !e.metaKey && !e.altKey && !chip.value.trim()) { e.preventDefault(); e.stopPropagation(); dropChip(chip); }
     else if (e.key === "Backspace" && !e.metaKey && !e.altKey && chip.position === 0 && chip.selectionIsCollapsed) { e.preventDefault(); e.stopPropagation(); leaveChip(chip, "before"); }
@@ -2636,7 +2662,7 @@ MSG.addEventListener("keydown", (e) => {
   if (composing(e)) return;   // Chinese or Japanese input: Return confirms the characters, never sends
   if (e.key === "Enter" && e.shiftKey && !mod && !e.altKey) { if (continueList()) e.preventDefault(); }
   else if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ACTIONS.send(); }
-  else if (e.key === "Escape" && QUOTE.text && msgEmpty()) { e.preventDefault(); ACTIONS.unquote(); }   // Esc drops the quote before it leaves the session
+  else if (e.key === "Escape" && QUOTE.list.length && msgEmpty()) { e.preventDefault(); ACTIONS.unquote(); }   // Esc drops the quote before it leaves the session
   else if (e.key === "Escape") { if (escapeSession()) e.preventDefault(); }
   else if (e.key === "ArrowUp" && !e.shiftKey && !mod && !e.altKey && msgEmpty() && !ATT.length) { if (editLast()) e.preventDefault(); }
   else if (mod && !e.shiftKey && e.key.toLowerCase() === "z" && lastDeleted() && (msgEmpty() || lastDeleted().when > lastTyped)) { if (undoDelete()) e.preventDefault(); }
@@ -3506,7 +3532,7 @@ function youText(t) {
     (_, p) => (n++ < skip ? "" : `<img class="shot" alt="Screenshot you sent" src="vault-file:///${encodeURIComponent(p.replace(/&amp;/g, "&").split("/").pop())}">`)).trim();
   // A message that asks about part of a reply opens with that part, quoted (see QUOTE).
   const q = splitQuote(t);
-  return chips + (q ? `<span class="said">${body(q.quote)}</span>${body(q.rest)}` : body(t));
+  return chips + (q ? q.quotes.map((x) => `<span class="said">${body(x)}</span>`).join("") + body(q.rest) : body(t));
 }
 function threadEmpty() {
   const s = subj(route.slug);
@@ -3906,7 +3932,7 @@ function openPalette() {
     { label: "Start a review", ic: "review", run: ACTIONS.review, keys: key("R") },
     { label: "Check me", ic: "checkme", run: ACTIONS.check, keys: key("J") },
     { label: "Ask for a hint", ic: "hint", run: ACTIONS.hint },
-    { label: "Ask about the selected words", ic: "hint", run: ACTIONS["ask-sel"], keys: key("L"), more: true },
+    { label: "Reply to the selected words", ic: "reply", run: ACTIONS["ask-sel"], keys: key("L"), more: true },
     { label: "Take a break", ic: "pause", run: ACTIONS.break, keys: key("B") },
     { label: "End and save the session", ic: "end", run: ACTIONS.end, keys: keyShift("E") },
     { label: "Start a subject", ic: "plus", run: ACTIONS.start, keys: key("N") },
