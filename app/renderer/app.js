@@ -439,7 +439,8 @@ function paintIslands() {
 // keeps up while the plan panel is shut (12 Nov: the bricks waited until the panel was opened again).
 function headProgress(s) {
   const up = s.nodes.find((n) => n.id === s.up_next), done = s.nodes.filter((n) => ["solid", "checked", "decayed"].includes(n.status)).length;
-  const brick = (n) => `<i class="${n.status === "decayed" ? "due" : n.status === "solid" || n.status === "checked" ? "pass" : up && n.id === up.id ? "now" : "not"}" title="${esc(nodeName(n.name))}"></i>`;
+  const brick = (n) => { const l = brickLevel(n, s); return `<i class="${l.cls}" data-tip="${esc(nodeName(n.name))}
+${esc(levelName(l))}"></i>`; };
   return `${up ? `<span class="s-now">Now <b>${esc(nodeName(up.name))}</b></span>` : ""}<span class="s-count">${s.total ? s.proven : done} of ${s.total || s.nodes.length}</span><span class="s-bond" aria-hidden="true">${s.nodes.map(brick).join("")}</span>`;
 }
 function paintHeadProgress() {
@@ -692,6 +693,18 @@ function deadlinesThisWeek() {
   return S.subjects.filter((x) => x.status !== "done" && x.days_to_deadline !== null && x.days_to_deadline >= 0 && x.days_to_deadline < 7)
     .sort((a, b) => a.days_to_deadline - b.days_to_deadline);
 }
+// One level per skill, drawn the same wherever a brick is (11 Dec, Edison: taught bricks looked like untaught ones, and
+// pointing at a brick should say how well he knows it). The levels are the record's: planned, introduced, checked,
+// solid, decayed (learn/system/records.md).
+function brickLevel(n, s) {
+  const up = n.id === s.up_next, d = n.checked && n.checked !== "—" ? shortD(n.checked) : "";
+  if (n.status === "decayed") return { cls: "due", word: "Worth a refresh", tip: `Missed on a later check${d ? ` (${d})` : ""}. A short refresh, then one answer with no help, passes it again.` };
+  if (n.status === "solid") return { cls: "solid", word: d ? `Solid ${d}` : "Solid", tip: "Passed, then right again on a later day with no help." };
+  if (n.status === "checked") return { cls: "pass", word: d ? `Passed ${d}` : "Passed", tip: "Right again on a later day, with no help, makes it solid." };
+  if (n.status === "introduced") return { cls: up ? "learn now" : "learn", word: up ? "Learning" : "Taught", tip: "Not passed yet. One answer with no help passes it." };
+  return { cls: up ? "now" : "not", word: up ? "Up next" : "", tip: up ? "Up next, not taught yet." : "Not taught yet." };
+}
+const levelName = (l) => l.word || "Not taught yet";
 function discClass(n, s) {
   if (n.status === "solid") return "solid";
   if (n.status === "checked" || n.status === "decayed") return "checked";
@@ -1335,18 +1348,12 @@ function paintProgress2(s) {
   const due = s.deadline && s.status !== "done" ? (d !== null && d !== undefined && d < 0 ? `Deadline passed ${shortD(s.deadline)}` : `Due ${d !== null && d >= 0 && d < 7 ? deadlineWord(+d) + " " : ""}${shortD(s.deadline)}`) : "";
   const last = s.notes.length ? shortD(s.notes[s.notes.length - 1].name) : "";
   const sub = [due, sessions ? `${sessions} ${sessions === 1 ? "session" : "sessions"}${last ? `, last ${last}` : ""}` : "No sessions yet"].filter(Boolean).join(" · ");
-  const state = (n) => {
-    const c = discClass(n, s);
-    if (n.status === "decayed") return ["due", "Worth a refresh"];
-    if (c === "checked" || c === "solid") return ["pass", n.checked && n.checked !== "—" ? `Passed ${shortD(n.checked)}` : "Passed"];
-    if (up && n.id === up.id) return ["now", n.status === "introduced" ? "Learning" : "Up next"];
-    return ["not", ""];
-  };
-  const rows = s.nodes.map((n) => { const [bk, word] = state(n), isUp = up && n.id === up.id;
+  const state = (n) => { const l = brickLevel(n, s); return [l.cls, l.word, l]; };
+  const rows = s.nodes.map((n) => { const [bk, word, lvl] = state(n), isUp = up && n.id === up.id;
     // Pointing at a skill says what it is (7 Nov, Edison): what it lets you do, and when it was last checked.
-    const can = n.can_do ? `${bk === "pass" || bk === "due" ? "You can" : "You'll be able to"} ${md(n.can_do)}.` : "";
-    const seen = n.checked && n.checked !== "—" ? `Last checked ${shortD(n.checked)}` : bk === "not" ? "Not taught yet" : "";
-    const tip = can || seen ? `<div class="pg-tip" role="tooltip">${can ? `<p>${can}</p>` : ""}${seen ? `<span>${seen}</span>` : ""}</div>` : "";
+    const can = n.can_do ? `${["pass", "solid", "due"].includes(bk) ? "You can" : "You'll be able to"} ${md(n.can_do)}.` : "";
+    // The level first, what moves it up next, then what the skill lets you do.
+    const tip = `<div class="pg-tip" role="tooltip"><b class="pg-lv">${esc(levelName(lvl))}</b><p>${lvl.tip}</p>${can && !isUp ? `<p class="pg-can">${can}</p>` : ""}</div>`;
     return `<div class="pg-row ${bk}" tabindex="-1"><span class="s-bond pg-bk"><i class="${bk}"></i></span><div class="pg-name"><b>${md(n.name)}</b>${isUp && n.can_do ? `<span>You'll be able to ${md(n.can_do)}.</span>` : ""}</div><span class="pg-when">${word}</span>${tip}</div>`; }).join("");
   if (!put($("screen"), `<div class="content prog2">
     <div class="pg-head"><div><h1 class="t-title">${head}</h1><div class="pg-sub">${sub}</div></div>
@@ -1455,11 +1462,11 @@ function paintMap() {
   };
   // On the glass (7 Nov, Edison: "box in a box", old style) the map sits straight on the panel in the app's own theme,
   // with the Skills bricks in place of the old check discs.
-  const brick = (n) => { const c = discClass(n, s); return `<span class="s-bond nd-bk"><i class="${n.status === "decayed" ? "due" : c === "checked" || c === "solid" ? "pass" : c === "up" || c === "learn" ? "now" : "not"}"></i></span>`; };
+  const brick = (n) => `<span class="s-bond nd-bk"><i class="${brickLevel(n, s).cls}"></i></span>`;
   if (!put(el, `<div class="mapwrap space grid" id="mapwrap"${GLASS ? "" : skyTheme()}><div class="map-glow" style="${subjVar(s)}"></div>
     <div class="canvas" id="canvas" style="width:${widthPx}px;height:${heightPx}px">
       <svg id="mapEdges" width="${widthPx}" height="${heightPx}" style="position:absolute;left:0;top:0;stroke:var(--color-line-strong)" stroke-width="1.4" fill="none"></svg>
-      ${s.nodes.map((n) => { const c = discClass(n, s); return `<div class="node ${c === "not" ? "not" : ""} ${c === "up" ? "upn" : ""}" data-id="${n.id}" style="left:${pos[n.id].x}px;top:${pos[n.id].y}px${line(n) ? `;min-height:${H}px` : ""}" title="${STATUS_WORD[n.status] || ""}">${GLASS ? brick(n) : discEl(n, s, "md")}<div><b>${md(n.name)}</b><span>${line(n)}</span></div></div>`; }).join("")}
+      ${s.nodes.map((n) => { const c = discClass(n, s); return `<div class="node ${c === "not" ? "not" : ""} ${c === "up" ? "upn" : ""}" data-id="${n.id}" style="left:${pos[n.id].x}px;top:${pos[n.id].y}px${line(n) ? `;min-height:${H}px` : ""}" title="${esc(levelName(brickLevel(n, s)))}. ${esc(brickLevel(n, s).tip)}">${GLASS ? brick(n) : discEl(n, s, "md")}<div><b>${md(n.name)}</b><span>${line(n)}</span></div></div>`; }).join("")}
     </div></div>
     <div class="card float mapctl">
       <button class="btn text" data-act="zoom" data-arg="in" aria-label="Zoom in">+</button><button class="btn text" data-act="zoom" data-arg="out" aria-label="Zoom out">−</button><button class="btn text" data-act="zoom" data-arg="fit" aria-label="Fit the map">Fit</button>
