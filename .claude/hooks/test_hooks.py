@@ -4068,6 +4068,16 @@ good = look("good.svg")
 eq("a well-formed SVG prints xml ok first", (good.returncode, good.stdout.splitlines()[0]), (0, "xml ok"))
 eq("its render, when there is one, lands in the vault's .claude/figure-looks/",
    all(str(LOOK / ".claude/figure-looks") in l for l in good.stdout.splitlines()[1:] if l.endswith(".png")), True)
+# Hok's fonts go into the figure (10 Dec 2026: a figure's math must match the replies' KaTeX math)
+(LOOK / "learn/system/templates/fonts").mkdir(parents=True)
+shutil.copy(VAULT_ROOT / "learn/system/templates/fonts/katex-math-italic.woff2", LOOK / "learn/system/templates/fonts/")
+(LOOK / "styled.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><style>\n    .m{font-family:KaTeX_Math}\n  </style><text class="m" y="9">x</text></svg>')
+look("styled.svg"); look("styled.svg")
+styled = (LOOK / "styled.svg").read_text()
+eq("a figure with a style gets the font line once, even when looked at twice",
+   (styled.count("/* hok-fonts */"), styled.count('font-family:"KaTeX_Math"'), styled.count('font-family:"KaTeX_Main"')), (1, 1, 0))
+eq("the figure's own style is kept", ".m{font-family:KaTeX_Math}" in styled, True)
+eq("a figure without a style is left as it is", (LOOK / "good.svg").read_text().count("hok-fonts"), 0)
 shutil.rmtree(LOOK)
 
 print()

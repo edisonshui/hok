@@ -1,39 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 470" font-family="Atkinson Hyperlegible Next, Helvetica Neue, Helvetica, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 470" font-family="IBM Plex Sans, sans-serif">
   <!-- Template for a math figure. Rules: learn/system/diagrams.md, "Math pictures as SVG figures".
-       Ink only. Every color is a vault-design token (light value, night value in the media block).
-       No background: the figure sits on whatever the lesson is shown on (the app's glass, an Obsidian note),
+       Colors are Hok's tokens (light value, night value in the media block). Ink does the work; two tag colors
+       name objects; green, red, amber and gold never appear (Hok uses them for progress).
+       No background: the figure sits on whatever the lesson is shown on (Hok's glass, an Obsidian note),
        and its ink follows that surface's light or night.
+       Fonts: KaTeX (the replies' math) and IBM Plex Sans (Hok's text). look-figure.py builds them into the file.
+       A class beats a plain attribute: change a size with style="font-size:20px", never font-size="20".
        Replace the title, draw with the classes below, and keep every label inside the 760 x 470 box. -->
   <title>One line saying what the figure shows</title>
   <style>
-    .key { stroke: #1B1A17; stroke-width: 3; fill: none; }      /* color-ink: the one thing the reply is about */
-    .main { stroke: #4A4741; stroke-width: 2; fill: none; }     /* color-ink-2: the object it sits on */
-    .other { stroke: #646059; stroke-width: 1.5; fill: none; }  /* color-ink-3: everything else */
-    .rejected { stroke: #646059; stroke-width: 2; fill: none; stroke-dasharray: 6 5; } /* color-ink-3, dashed: a wrong option */
-    .dot-key { fill: #1B1A17; }
-    .head-key { fill: #1B1A17; }
-    .head-main { fill: #4A4741; }
-    .head-other { fill: #646059; }
-    .label { fill: #1B1A17; font-size: 16px; }                  /* color-ink */
-    .label-key { fill: #1B1A17; font-size: 17px; font-weight: 700; }
-    .label-2 { fill: #4A4741; font-size: 14px; }                /* color-ink-2 */
-    .label-3 { fill: #646059; font-size: 14px; }                /* color-ink-3 */
+    .key { stroke: #1F2328; stroke-width: 3; fill: none; }      /* color-ink: the one thing the reply is about */
+    .main { stroke: #4B525C; stroke-width: 2; fill: none; }     /* color-ink-2: the object it sits on */
+    .other { stroke: #5E6570; stroke-width: 1.5; fill: none; }  /* color-ink-3: everything else */
+    .rejected { stroke: #5E6570; stroke-width: 2; fill: none; stroke-dasharray: 6 5; } /* dashed: a wrong option, a hidden edge */
+    .tag-a { stroke: #2463C7; stroke-width: 2.75; fill: none; } /* blue: the first named object (r_u, region D) */
+    .tag-b { stroke: #8A3CC0; stroke-width: 2.75; fill: none; } /* violet: the second (r_v, a strip) */
+    .fill-a { fill: #2463C7; fill-opacity: .16; stroke: none; } /* a tagged region's fill */
+    .fill-b { fill: #8A3CC0; fill-opacity: .16; stroke: none; }
+    .axis { stroke: #4B525C; stroke-width: 1.5; fill: none; }   /* axes and the corner axis marker */
+    .lead { stroke: #5E6570; stroke-width: 1; fill: none; }     /* a pointer line from a label to its point */
+    .floor { stroke: #D3D8DE; stroke-width: 1; fill: none; }    /* a faint grid under a 3D surface */
+    .mesh { stroke: #5E6570; stroke-width: 0.7; fill: none; opacity: .35; } /* grid lines drawn on a surface */
+    .edge { stroke: #4B525C; stroke-width: 1.5; fill: none; stroke-linejoin: round; } /* a surface's outline */
+    /* surface shading: patch fill and stroke share one shade, s0 darkest to s5 lightest; set the brightness
+       from the patch normal against one light, and draw patches far to near */
+    .s0 { fill: #BFC5CE; stroke: #BFC5CE; } .s1 { fill: #CBD0D8; stroke: #CBD0D8; } .s2 { fill: #D7DBE1; stroke: #D7DBE1; }
+    .s3 { fill: #E0E3E8; stroke: #E0E3E8; } .s4 { fill: #E9EBEF; stroke: #E9EBEF; } .s5 { fill: #F1F3F5; stroke: #F1F3F5; }
+    .q { stroke-width: 0.7; stroke-linejoin: round; }           /* add to every patch so neighbors meet without seams */
+    .ink { fill: #1F2328; } .ink-a { fill: #2463C7; } .ink-b { fill: #8A3CC0; }  /* dots, arrowheads, tagged labels */
+    .label { fill: #1F2328; font-size: 18px; }                  /* color-ink */
+    .label-key { fill: #1F2328; font-size: 19px; font-weight: 600; }
+    .label-2 { fill: #4B525C; font-size: 18px; }                /* color-ink-2: the caption */
+    .label-3 { fill: #5E6570; font-size: 18px; }                /* color-ink-3 */
+    .m { font-family: KaTeX_Main, serif; font-size: 26px; }     /* math: digits, ( ) = ×; see diagrams.md, "Math in labels" */
+    .m .v, .m.v { font-family: KaTeX_Math, serif; font-style: italic; } /* a variable: x, u, t */
+    .m .b { font-weight: 700; font-style: normal; }             /* a vector: bold upright r */
+    .m .s { font-family: KaTeX_Math, serif; font-style: italic; font-size: 18px; } /* a subscript, lowered with dy="5" */
+    .fbar { stroke: #1F2328; stroke-width: 1.2; }               /* a fraction bar */
     @media (prefers-color-scheme: dark) {
-      .key { stroke: #F2F1EE; }
-      .rejected, .other { stroke: #8F8D87; }
-      .main { stroke: #B9B7B1; }
-      .dot-key, .head-key, .label, .label-key { fill: #F2F1EE; }
-      .head-main, .label-2 { fill: #B9B7B1; }
-      .head-other, .label-3 { fill: #8F8D87; }
+      .key, .fbar { stroke: #E3E4E7; }
+      .main, .axis, .edge { stroke: #AEB2B9; }
+      .other, .rejected, .lead { stroke: #959AA2; }
+      .mesh { stroke: #E3E4E7; }
+      .floor { stroke: #44474E; }
+      .tag-a { stroke: #82AAF2; } .tag-b { stroke: #C49BF0; }
+      .fill-a { fill: #82AAF2; } .fill-b { fill: #C49BF0; }
+      .s0 { fill: #34373C; stroke: #34373C; } .s1 { fill: #3D4046; stroke: #3D4046; } .s2 { fill: #464950; stroke: #464950; }
+      .s3 { fill: #4F525A; stroke: #4F525A; } .s4 { fill: #585C64; stroke: #585C64; } .s5 { fill: #62666E; stroke: #62666E; }
+      .ink, .label, .label-key { fill: #E3E4E7; } .ink-a { fill: #82AAF2; } .ink-b { fill: #C49BF0; }
+      .label-2 { fill: #AEB2B9; } .label-3 { fill: #959AA2; }
     }
   </style>
   <defs>
-    <marker id="ah-key" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="head-key" d="M0,0 L10,5 L0,10 z"/></marker>
-    <marker id="ah-main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head-main" d="M0,0 L10,5 L0,10 z"/></marker>
-    <marker id="ah-other" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="head-other" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="h-key" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="ink" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="h-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="ink-a" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="h-b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="ink-b" d="M0,0 L10,5 L0,10 z"/></marker>
+    <marker id="h-axis" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ink" d="M0,0 L10,5 L0,10 z" opacity=".75"/></marker>
   </defs>
 
-  <!-- Draw here. Example: <line class="key" x1="..." y1="..." x2="..." y2="..." marker-end="url(#ah-key)"/> -->
+  <!-- Draw here. Example: <line class="key" x1="..." y1="..." x2="..." y2="..." marker-end="url(#h-key)"/> -->
+  <!-- Math label kit (diagrams.md, "Math in labels"). Copy, then move into place:
+       r sub u, in the first tag color:
+         <text class="m ink-a" x="..." y="..."><tspan class="b">r</tspan><tspan class="s" dy="5">u</tspan><tspan dy="-5"></tspan></text>
+       cross:       ...r_u... × ...r_v...   (the × character, never the letter x)
+       a variable:  <text class="m v label" x="..." y="...">z</text>,  or mixed: <text class="m label"><tspan class="v">z</tspan> = <tspan class="v">xy</tspan></text>
+       1/2 stacked, centred on (cx, cy), inside tall parentheses:
+         <text class="m ink" x="cx-17" y="cy+12" style="font-size:46px">(</text>
+         <text class="m ink" x="cx" y="cy-7" text-anchor="middle" style="font-size:18px">1</text>
+         <line class="fbar" x1="cx-7" y1="cy-1" x2="cx+7" y2="cy-1"/>
+         <text class="m ink" x="cx" y="cy+18" text-anchor="middle" style="font-size:18px">2</text>
+       A corner axis marker (3D): three 55-unit .axis lines from one corner point, along the figure's own projection of
+       x, y and z, each with an italic .m .v label at its tip. A 2D figure draws x and y on the real axes instead. -->
 
-  <text class="label-2" x="380" y="452" text-anchor="middle">One caption line stating the idea in words</text>
+  <text class="label-2" x="380" y="458" text-anchor="middle">One caption line stating the idea in words</text>
 </svg>
