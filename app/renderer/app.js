@@ -2581,6 +2581,31 @@ MSG.addEventListener("input", () => { lastTyped = Date.now(); ARRIVE.flush(); af
 // Past a third of the window the box scrolls inside, and its top line fades.
 function fadeTop() { MSG.classList.toggle("fade-top", MSG.scrollTop > 0); }
 MSG.addEventListener("scroll", fadeTop);
+// The row's buttons sit on the middle of the last line of words, not the bottom of the box: a math chip makes its
+// line taller, and the buttons sat 10px below the words beside it (Edison, 11 Dec).
+function alignRow() {
+  const row = MSG.parentElement, r = document.createRange();
+  r.selectNodeContents(MSG);
+  const box = MSG.getBoundingClientRect(), rects = [...r.getClientRects()].filter((q) => q.height && q.bottom <= box.bottom + 1 && q.top >= box.top - 1);
+  let mid = null;
+  if (rects.length) {
+    // The lowest box, and every box on its line: one holds the other's middle (a chip holds the words beside it).
+    const low = rects.reduce((a, q) => (q.bottom > a.bottom ? q : a)), c = (q) => (q.top + q.bottom) / 2;
+    const last = rects.filter((q) => (c(q) >= low.top && c(q) <= low.bottom) || (c(low) >= q.top && c(low) <= q.bottom));
+    const top = Math.min(...last.map((q) => q.top)), bottom = Math.max(...last.map((q) => q.bottom));
+    mid = (top + bottom) / 2;
+  }
+  for (const b of row.children) {
+    if (b === MSG) continue;
+    const want = mid === null ? 0 : Math.max(0, Math.round(box.bottom - b.offsetHeight / 2 - mid));
+    if (b.style.marginBottom !== want + "px") b.style.marginBottom = want ? want + "px" : "";
+  }
+}
+let alignFrame = 0;
+const alignSoon = () => { cancelAnimationFrame(alignFrame); alignFrame = requestAnimationFrame(alignRow); };
+MSG.addEventListener("scroll", alignSoon);
+MSG.addEventListener("input", alignSoon);
+new ResizeObserver(alignSoon).observe(MSG);
 // A half-typed reply stays with its subject, across switching and quitting.
 const DRAFTS = (() => { try { return JSON.parse(localStorage.getItem("hok-drafts") || "{}"); } catch { return {}; } })();
 let draftSlug;   // the subject the box holds a draft for; undefined before Session first opens
