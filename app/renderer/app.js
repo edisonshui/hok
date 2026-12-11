@@ -2265,7 +2265,9 @@ function mathSteps(html) {
 // Two spacing fixes inside a chip (Edison, 10 Dec screenshots): the cursor after an integral's limits stood against
 // the lower limit, so it sits 3px further right; and a fraction's letters touched its bar (opp over hyp), so the top
 // rises and the bottom drops a little. Only the drawing moves, not the layout, so nothing around it shifts.
-const CHIP_WRAP_CSS = `.ML__caret::after{left:2px!important}
+// ⌘I's upright words are set in the math's own roman (KaTeX Main), as the replies draw \text{}, not in the app's
+// sans (Edison, 10 Dec: "ugly non italic font").
+const CHIP_WRAP_CSS = `.ML__text{font-family:KaTeX_Main,'Times New Roman',serif!important}.ML__caret::after{left:2px!important}
   .ML__mfrac>.ML__vlist-t>.ML__vlist-r>.ML__vlist>.ML__center:last-child{transform:translateY(-.08em)}
   .ML__mfrac>.ML__vlist-t>.ML__vlist-r>.ML__vlist>.ML__center:first-child{transform:translateY(.06em)}
   .ML__latex,.ML__base{white-space:normal!important;width:auto!important}.ML__base{display:inline!important}
