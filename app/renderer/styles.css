@@ -1649,3 +1649,32 @@ html.glass .first-run .fr-opt.on{box-shadow:inset 0 1px 0 var(--glass-edge),inse
 .s-head-r .status-line{flex:0 1 auto;min-width:0;overflow:hidden}
 .s-head-r .status-line .st-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .s-head-r .status-line>:is(svg,.spin){flex:none}
+/* Math keypad (11 Dec): a tray above the message line, opened by the keypad button beside +. Keys show their symbol;
+   on hover the word that types it rises in under it, with the motion a new message uses (180ms, 4px), the word 40ms
+   behind the symbol (Edison picked this calm version: the word "appears like instantly", over a livelier grow-in). */
+#composer.kp-open{max-height:none}
+#composer .composer-row .kp-toggle{margin-left:-6px}
+.icon-btn.kp-toggle.on{background:var(--color-selected);color:var(--color-ink)}
+.kp{border-bottom:1px solid var(--color-line);margin:-2px -12px 2px;padding:0 12px 10px;display:flex;flex-direction:column;gap:8px}
+.kp[hidden]{display:none}
+.kp-tabs{display:flex;gap:2px;align-items:center}
+.kp-tab{font:var(--type-caption);font-size:12px;color:var(--color-ink-2);padding:3px 9px;border-radius:7px;display:inline-flex;gap:6px;align-items:center;transition:background var(--duration-fast) var(--ease-out),color var(--duration-fast) var(--ease-out)}
+.kp-tab:hover{background:var(--color-selected)}
+.kp-tab.on{background:var(--color-selected);color:var(--color-ink);font-weight:600}
+.kp-tab.subj{margin-left:auto}
+.kp-tab.subj i{width:8px;height:8px;border-radius:2px;background:var(--c);display:inline-block}
+.kp-grid{display:grid;grid-template-columns:repeat(9,1fr);gap:6px}
+.kp-key{position:relative;height:46px;min-width:0;border-radius:8px;border:1px solid var(--color-line-strong);background:color-mix(in srgb,var(--color-surface) 62%,transparent);color:var(--color-ink);display:flex;align-items:center;justify-content:center;overflow:hidden;transition:background var(--duration-fast) var(--ease-out)}
+.kp-key .katex{font-size:17px}
+.kp-key.long .katex{font-size:12.5px}
+.kp-key .g{display:block;transition:transform 180ms var(--ease-out)}
+.kp-key small{position:absolute;left:0;right:0;bottom:4px;text-align:center;font:400 10.5px/13px var(--font-sans);color:var(--color-ink-3);opacity:0;transform:translateY(4px);transition:opacity 180ms var(--ease-out),transform 180ms var(--ease-out)}
+.kp-key:active{transform:scale(.98)}
+.kp-key:focus-visible{outline:2px solid var(--color-action);outline-offset:1px}
+@media (hover:hover) and (pointer:fine){
+  .kp-key:hover{background:var(--color-selected)}
+  .kp-key:hover .g:not(:only-child){transform:translateY(-6px)}
+  .kp-key:hover small{opacity:1;transform:none;transition-delay:40ms}
+}
+.kp-key:focus-visible .g:not(:only-child){transform:translateY(-6px)}
+.kp-key:focus-visible small{opacity:1;transform:none}

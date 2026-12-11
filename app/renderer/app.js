@@ -2459,6 +2459,8 @@ function caretAt(node, where) {
 const GREEK_ANYWHERE = Object.fromEntries(["rho", "phi", "Phi", "tau", "mu", "nu", "eta"].map((g) => [g, `\\${g}`]));
 // The partial-derivative sign by its name; MathLive's own word for it is "del" (Edison, 11 Dec, typed delta for it).
 GREEK_ANYWHERE.partial = "\\partial";
+// Words for the keypad's symbols that MathLive has no name for (11 Dec: each key shows the word you can type instead).
+Object.assign(GREEK_ANYWHERE, { approx: "\\approx", iint: "\\iint", iiint: "\\iiint", oint: "\\oint" });
 // The field sits in a non-editable wrapper, so the box treats it as one unit.
 // (contenteditable="false" on the field itself stops MathLive taking keys.)
 function makeChip(latex, box = MSG) {
@@ -2475,6 +2477,7 @@ function makeChip(latex, box = MSG) {
   mf.placeholderSymbol = "\u25FB";
   mf.addEventListener("mount", () => {
     mf.inlineShortcuts = { ...mf.inlineShortcuts, ...GREEK_ANYWHERE };   // the getter throws before mount
+    mf.mounted = true;
     const css = document.createElement("style");
     css.textContent = CHIP_WRAP_CSS;
     mf.shadowRoot.append(css);
@@ -2538,7 +2541,7 @@ function insertMath(box) {
   if (!box) { const a = document.activeElement, f = a && a.closest && a.closest(".check-card .mbox"); box = f || MSG; }
   box.focus({ preventScroll: true });
   const before = chipBeside(-1, box), near = before || chipBeside(1, box);
-  if (near) return enterChip(near, before ? "end" : "start");
+  if (near) { enterChip(near, before ? "end" : "start"); return near; }
   const sel = getSelection();
   let range = sel.rangeCount && box.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
   if (!range) { range = document.createRange(); range.selectNodeContents(box); range.collapse(false); }
@@ -2548,6 +2551,7 @@ function insertMath(box) {
   mf.chip.after("\u200b");
   afterInput(box);
   requestAnimationFrame(() => mf.focus());
+  return mf;
 }
 ACTIONS.math = () => insertMath();
 // The composer's + (11 Nov, Edison picked B: one row like the question chat's field, so attach and math share one
@@ -2570,6 +2574,82 @@ function closeMore() {
 }
 ACTIONS["composer-attach"] = () => { closeMore(); ACTIONS.attach(); };
 ACTIONS["composer-math"] = () => { closeMore(); insertMath(); };
+// ---------- math keypad ----------
+// A tray of the symbols that are slow to type (11 Dec, Edison: like Desmos's or Khan Academy's keypad, made Hok's own).
+// Each key shows its symbol; on hover, the word that types it inside a chip rises in under it, so the keypad teaches
+// the shortcuts. A key's entry is [what it shows, what it inserts, the word that types it, its name when there is no word].
+// #? is an empty slot the cursor lands in; #@ takes what sits just before the cursor (x then x² makes x squared).
+const KP_TABS = {
+  Symbols: [
+    ["\\times", "\\times", "times"], ["\\div", "\\div", "divide"], ["\\pm", "\\pm", "+-"], ["\\cdot", "\\cdot", "*"],
+    ["\\le", "\\le", "<="], ["\\ge", "\\ge", ">="], ["\\ne", "\\ne", "!="], ["\\approx", "\\approx", "approx"], ["\\to", "\\to", "->"],
+    ["x^2", "#@^{2}", "^2"], ["x^n", "#@^{#?}", "^"], ["\\sqrt{x}", "\\sqrt{#?}", "sqrt"], ["\\sqrt[3]{x}", "\\sqrt[3]{#?}", "cbrt"],
+    ["\\tfrac{a}{b}", "\\frac{#@}{#?}", "/"], ["|x|", "\\left|#?\\right|", "|"], ["\\infty", "\\infty", "infinity"], ["\\pi", "\\pi", "pi"],
+    ["x^\\circ", "#@^{\\circ}", "deg", "degrees"],
+  ],
+  Calculus: [
+    ["\\int", "\\int_{#?}^{#?}", "int"], ["\\iint", "\\iint_{#?}", "iint"], ["\\iiint", "\\iiint_{#?}", "iiint"], ["\\oint", "\\oint_{#?}", "oint"],
+    ["\\partial", "\\partial", "partial"], ["\\nabla", "\\nabla", "grad"], ["\\sum", "\\sum_{#?}^{#?}", "sum"], ["\\lim", "\\lim_{#?}", "lim"],
+    ["\\tfrac{d}{dx}", "\\frac{d}{d#?}", "", "derivative"], ["\\tfrac{\\partial}{\\partial x}", "\\frac{\\partial}{\\partial #?}", "", "partial derivative"],
+    ["\\ln", "\\ln", "ln"], ["\\log", "\\log_{#?}", "log"], ["e^x", "e^{#?}", "", "e to the power"], ["\\sin", "\\sin", "sin"],
+    ["\\cos", "\\cos", "cos"], ["\\tan", "\\tan", "tan"], ["dA", "\\,dA", "", "d A"], ["dV", "\\,dV", "", "d V"],
+  ],
+  Greek: ["alpha", "beta", "gamma", "delta", "epsilon", "theta", "lambda", "mu", "pi", "rho", "sigma", "tau", "phi", "omega", "Delta", "Sigma", "Phi", "Omega"]
+    .map((g) => [`\\${g}`, `\\${g}`, g]),
+};
+// A subject's own row of keys, by its course code (11 Dec: "each subject gets its own keys" was the idea he liked).
+const KP_SUBJECT = {
+  "MATH 241": [
+    ["\\langle\\,\\rangle", "\\langle #? \\rangle", "", "angle brackets"], ["\\vec{v}", "\\vec{#?}", "", "vector arrow"],
+    ["\\lVert v\\rVert", "\\lVert #? \\rVert", "", "length"], ["\\hat{\\imath}", "\\hat{\\imath}", "", "i hat"], ["\\hat{\\jmath}", "\\hat{\\jmath}", "", "j hat"],
+    ["\\hat{k}", "\\hat{k}", "", "k hat"], ["\\nabla\\cdot", "\\nabla\\cdot #?", "", "divergence"], ["\\nabla\\times", "\\nabla\\times #?", "", "curl"],
+    ["\\vec r_u", "\\vec{r}_{u}", "", "r sub u"], ["dS", "\\,dS", "", "d S"], ["d\\vec r", "\\,d\\vec{r}", "", "d r"],
+    ["r\\,dr\\,d\\theta", "r\\,dr\\,d\\theta", "", "polar area"], ["\\rho^2\\sin\\phi", "\\rho^2\\sin\\phi", "", "spherical factor"],
+    ["d\\rho\\,d\\phi\\,d\\theta", "\\,d\\rho\\,d\\phi\\,d\\theta", "", "d rho d phi d theta"], ["\\tfrac{\\partial(x,y)}{\\partial(u,v)}", "\\frac{\\partial(x,y)}{\\partial(u,v)}", "", "Jacobian"],
+  ],
+};
+const KP = (() => { try { return { open: false, tab: "Symbols", ...JSON.parse(localStorage.getItem("hok-keypad") || "{}") }; } catch { return { open: false, tab: "Symbols" }; } })();
+const kpCode = () => { const s = subj(draftSlug); return s ? (s.title.match(/^[A-Z]{2,5} \d{2,3}/) || [null])[0] : null; };
+function kpKeys() { const code = kpCode(); return KP.tab === code && KP_SUBJECT[code] ? KP_SUBJECT[code] : KP_TABS[KP.tab] || KP_TABS.Symbols; }
+function paintKeypad() {
+  const tray = $("keypad"), btn = $("kpToggle");
+  if (!tray || !btn) return;
+  btn.hidden = !window.MathLive;
+  const open = KP.open && !!window.MathLive;
+  btn.classList.toggle("on", open);
+  btn.setAttribute("aria-pressed", String(open));
+  btn.dataset.tip = `${open ? "Hide" : "Show"} the math keypad  ${keyShift("M")}`;
+  $("composer").classList.toggle("kp-open", open);
+  tray.hidden = !open;
+  if (!open) return;
+  const code = kpCode(), tabs = [...Object.keys(KP_TABS), ...(KP_SUBJECT[code] ? [code] : [])];
+  if (!tabs.includes(KP.tab)) KP.tab = "Symbols";
+  const typeset = (tex) => { try { return katex.renderToString(tex, { throwOnError: false }); } catch { return esc(tex); } };
+  tray.innerHTML = `<div class="kp-tabs" role="tablist">${tabs.map((t) => `<button class="kp-tab${t === KP.tab ? " on" : ""}${t === code ? " subj" : ""}" role="tab" aria-selected="${t === KP.tab}" data-act="kp-tab" data-arg="${esc(t)}">${t === code ? `<i style="${subjVar(subj(draftSlug))}"></i>` : ""}${esc(t)}</button>`).join("")}</div>
+    <div class="kp-grid">${kpKeys().map(([show, , word, name], i) => `<button class="kp-key${show.length > 14 ? " long" : ""}" data-act="kp-key" data-arg="${i}" aria-label="${esc(name || word)}"><span class="g">${typeset(show)}</span>${word ? `<small>${esc(word)}</small>` : ""}</button>`).join("")}</div>`;
+}
+ACTIONS.keypad = () => {
+  if (!window.MathLive) return toast("The math editor didn't load. Type math as LaTeX between $ signs instead.");
+  KP.open = !KP.open;
+  localStorage.setItem("hok-keypad", JSON.stringify(KP));
+  paintKeypad();
+};
+ACTIONS["kp-tab"] = (t) => { KP.tab = t; localStorage.setItem("hok-keypad", JSON.stringify(KP)); paintKeypad(); };
+// Into the chip the cursor is in; with the cursor in words, a new chip opens there first (or the chip beside it).
+ACTIONS["kp-key"] = (i) => {
+  const k = kpKeys()[+i];
+  if (!k) return;
+  const put = (mf) => mf.insert(k[1], { selectionMode: "placeholder", format: "latex" });
+  const a = document.activeElement;
+  if (a && a.tagName === "MATH-FIELD") return put(a);
+  // A new chip takes input once it is mounted and focused; one beside the cursor already is.
+  const mf = insertMath();
+  if (!mf) return;
+  const go = () => requestAnimationFrame(() => { mf.focus(); put(mf); });
+  if (mf.mounted) go(); else mf.addEventListener("mount", go, { once: true });
+};
+// Pressing a key keeps the cursor where it was.
+$("keypad").addEventListener("mousedown", (e) => { if (e.target.closest(".kp-key,.kp-tab")) e.preventDefault(); });
 function afterMsgInput() {
   // A box emptied by deleting keeps a stray <br>; clearing it brings the placeholder back.
   if (!MSG.querySelector("math-field") && !MSG.textContent.replace(/\u200b/g, "").trim()) MSG.textContent = "";
@@ -2631,6 +2711,7 @@ function loadDraft(slug) {
   ATT.push(...(ATT_BY[draftKey(slug)] || []));
   paintAttach();
   setMsg(DRAFTS[draftKey(slug)] || "");
+  paintKeypad();
 }
 window.addEventListener("beforeunload", () => { saveDraft(); unreadToDrafts(); });
 // The thread's end clears the dock however tall the box has grown, and a thread
@@ -3964,6 +4045,7 @@ function openPalette() {
     { label: "Check me", ic: "checkme", run: ACTIONS.check, keys: key("J") },
     { label: "Ask for a hint", ic: "hint", run: ACTIONS.hint },
     { label: "Reply to the selected words", ic: "reply", run: ACTIONS["ask-sel"], keys: key("L"), more: true },
+    { label: KP.open ? "Hide the math keypad" : "Show the math keypad", ic: "keypad", run: () => ACTIONS.keypad(), keys: keyShift("M"), more: true },
     { label: "Take a break", ic: "pause", run: ACTIONS.break, keys: key("B") },
     { label: "End and save the session", ic: "end", run: ACTIONS.end, keys: keyShift("E") },
     { label: "Start a subject", ic: "plus", run: ACTIONS.start, keys: key("N") },
@@ -4776,7 +4858,7 @@ F.onMenu((id) => {
     review: ACTIONS.review, check: ACTIONS.check, hint: ACTIONS.hint, break: ACTIONS.break, end: ACTIONS.end,
     start: ACTIONS.start, restart: ACTIONS.restart, "toggle-side": ACTIONS["toggle-side"], "hide-side": ACTIONS["hide-side"],
     "toggle-panel": () => { if (route.name === "session") ACTIONS["toggle-panel"](); },
-    "toggle-term": ACTIONS["toggle-term"], math: ACTIONS.math, dictate: dictateHere, "ask-sel": ACTIONS["ask-sel"],
+    "toggle-term": ACTIONS["toggle-term"], math: ACTIONS.math, keypad: () => ACTIONS.keypad(), dictate: dictateHere, "ask-sel": ACTIONS["ask-sel"],
     "tab:note": () => { if (route.name !== "session") go("session"); ACTIONS["toggle-note"](); },
   };
   if (map[id]) map[id]();

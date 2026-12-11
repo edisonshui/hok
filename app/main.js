@@ -605,7 +605,7 @@ function buildMenu() {
       { role: "undo" }, { role: "redo" }, { type: "separator" },
       { role: "cut" }, { role: "copy", ...(isMac ? {} : { accelerator: "Ctrl+Shift+C" }) },
       { role: "paste", ...(isMac ? {} : { accelerator: "Ctrl+Shift+V" }) }, { role: "selectAll" },
-      { type: "separator" }, { label: "Insert Math", accelerator: a("E"), click: cmd("math") }, { label: "Dictate", accelerator: a("D"), click: cmd("dictate") },
+      { type: "separator" }, { label: "Insert Math", accelerator: a("E"), click: cmd("math") }, { label: "Math Keypad", accelerator: isMac ? "Shift+Cmd+M" : "Ctrl+Shift+Alt+M", click: cmd("keypad") }, { label: "Dictate", accelerator: a("D"), click: cmd("dictate") },
     ] },
     { label: "Go", submenu: [
       { label: "Home", accelerator: a("1"), click: cmd("go:home") },
