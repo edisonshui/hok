@@ -485,12 +485,14 @@ function paintStatus() {
   const el = $("statusLine");
   if (!el) return;
   const s = subj(route.slug);
-  el.innerHTML = busy() && drawing() ? `<i class="spin"></i>Drawing the picture…`
-    : busy() ? `<i class="spin"></i>The tutor is writing…`
-    : T.running && lastSaved ? `${icon("check")}Saved to record · ${hhmm(lastSaved)}`
-    : T.running ? `${esc(tutorName())} is running`
-    : T.starting ? `<i class="spin"></i>Starting…`
-    : T.ended ? "The tutor stopped"
+  // The words sit in their own span so a narrow header can cut them with "…" (styles.css, the plan-open header).
+  const w = (t) => `<span class="st-t">${t}</span>`;
+  el.innerHTML = busy() && drawing() ? `<i class="spin"></i>${w("Drawing the picture…")}`
+    : busy() ? `<i class="spin"></i>${w("The tutor is writing…")}`
+    : T.running && lastSaved ? `${icon("check")}${w(`Saved to record · ${hhmm(lastSaved)}`)}`
+    : T.running ? w(`${esc(tutorName())} is running`)
+    : T.starting ? `<i class="spin"></i>${w("Starting…")}`
+    : T.ended ? w("The tutor stopped")
     : "";   // idle, the header's "Now" line says where you are
   paintSend();
   updatePill();   // writing turns to "New reply below" when the reply ends
