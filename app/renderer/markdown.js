@@ -157,7 +157,12 @@ function glueMath(el) {
   for (const f of el.querySelectorAll(".katex")) {
     // auto-render puts each formula in a bare span of its own; that span is what sits beside the text
     const p = f.parentElement, k = p && p.tagName === "SPAN" && !p.className && p.childNodes.length === 1 ? p : f;
-    if (f.closest(".katex-display") || (k.parentElement && k.parentElement.classList.contains("mglue"))) continue;
+    if (f.closest(".katex-display")) continue;
+    // A short formula never breaks inside, so ⟨u cos v, u sin v, −u⟩ is not split after its "<" (Edison, 10 Dec, in
+    // a sent message). KaTeX lets a line break after any = or < or +, which a long formula still needs.
+    const html = f.querySelector(".katex-html");
+    if (html && html.textContent.length <= 40) f.classList.add("knb");
+    if (k.parentElement && k.parentElement.classList.contains("mglue")) continue;
     const prev = k.previousSibling, next = k.nextSibling;
     const before = prev && prev.nodeType === 3 ? /[(\[{“‘"']+$/.exec(prev.nodeValue) : null;
     const after = next && next.nodeType === 3 ? /^[)\]}.,;:!?’”"'%]+/.exec(next.nodeValue) : null;
