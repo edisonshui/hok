@@ -2457,6 +2457,8 @@ function caretAt(node, where) {
 // type ρ and φ inside parentheses). These turn into the letter after anything. psi and xi keep
 // MathLive's rule, because "epsilon" and "x in" pass through them.
 const GREEK_ANYWHERE = Object.fromEntries(["rho", "phi", "Phi", "tau", "mu", "nu", "eta"].map((g) => [g, `\\${g}`]));
+// The partial-derivative sign by its name; MathLive's own word for it is "del" (Edison, 11 Dec, typed delta for it).
+GREEK_ANYWHERE.partial = "\\partial";
 // The field sits in a non-editable wrapper, so the box treats it as one unit.
 // (contenteditable="false" on the field itself stops MathLive taking keys.)
 function makeChip(latex, box = MSG) {
