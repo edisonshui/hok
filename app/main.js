@@ -854,6 +854,15 @@ app.whenReady().then(async () => {
       onChange: (st) => send("update:state", st) });
     setTimeout(UPD.check, Number(process.env.HOK_UPDATE_WAIT || 8000));
     setInterval(UPD.check, 6 * 3600 * 1000);
+    // Coming back to Hok checks too, at most once in 10 minutes, so a release published while Hok was open shows up
+    // without a relaunch (10 Dec: 0.2.15 came out 14 seconds after Hok's launch check and stayed hidden for 6 hours).
+    // GitHub allows 60 unsigned checks an hour; this makes at most 6.
+    let lastFocusCheck = Date.now();
+    app.on("browser-window-focus", () => {
+      if (Date.now() - lastFocusCheck < 10 * 60 * 1000) return;
+      lastFocusCheck = Date.now();
+      UPD.check();
+    });
   }
   // Logging out, restarting, or shutting down: never stand in the way.
   if (powerMonitor) powerMonitor.on("shutdown", () => { quitting = true; });
