@@ -1690,3 +1690,6 @@ html.glass[data-stone][data-theme="night"] .s-bond i.solid{--bk1:92%;--bk2:80%}
 .prog2 .pg-tip .pg-lv{display:block;font:600 13px/18px var(--font-sans);color:var(--color-ink);margin-bottom:2px}
 .prog2 .pg-tip .pg-can{margin-top:6px;color:var(--color-ink-2)}
 .prog2 .pg-row:is(:hover,:focus-within){z-index:5}   /* its tip sits over the rows below, which come later and would paint on top */
+/* The Progress tip sits on the next row's words, so its stone glass is solid: at 96% the row below read through it (11 Dec). */
+html.glass[data-stone] .prog2 .pg-tip{background:color-mix(in srgb,#FBFBFA 74%,var(--stone-tone))}
+html.glass[data-stone][data-theme="night"] .prog2 .pg-tip{background:color-mix(in srgb,#252526 56%,var(--stone-tone))}
