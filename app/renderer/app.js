@@ -1431,11 +1431,16 @@ function paintMap() {
   }
   const L = s.layout, W = 210, H = 92, GY = 64;
   const top = Math.max(...Object.values(L.rank));
-  const X = (v) => 60 + L.x[v], Y = (v) => 90 + (top - L.rank[v]) * (H + GY), pos = {};
+  // Each row is as tall as its tallest card, measured once the cards are drawn (11 Dec, Edison: cards with a can-do
+  // line ran past the fixed 92px row into the cards below, and their words overlapped).
+  const rowTop = {};
+  for (let r = top, y = 90; r >= 0; r--) { rowTop[r] = y; y += H + GY; }
+  const X = (v) => 60 + L.x[v], Y = (v) => rowTop[L.rank[v]], pos = {};
+  const rowH = {};
   s.nodes.forEach((n) => { pos[n.id] = { x: X(n.id) - W / 2 + 105, y: Y(n.id) }; });
   // Edges are drawn after the nodes are laid out, so each one ends at its node's real height.
   const edgesFor = (hs) => L.chains.map(([a, b, chain]) => {
-    const pts = chain.map((v) => [X(v) + 105, Y(v) + H / 2]);
+    const pts = chain.map((v) => [X(v) + 105, Y(v) + (rowH[L.rank[v]] || H) / 2]);
     pts[0][1] = Y(a);
     pts[pts.length - 1][1] = Y(b) + (hs[b] || H);
     let d = `M${pts[0][0]} ${pts[0][1]}`;
@@ -1463,6 +1468,11 @@ function paintMap() {
   const wrap = $("mapwrap");
   const hs = {};
   wrap.querySelectorAll(".node").forEach((n) => { hs[n.dataset.id] = n.offsetHeight; });
+  s.nodes.forEach((n) => { const r = L.rank[n.id]; rowH[r] = Math.max(rowH[r] || H, hs[n.id] || H); });
+  for (let r = top, y = 90; r >= 0; r--) { rowTop[r] = y; y += (rowH[r] || H) + GY; }
+  wrap.querySelectorAll(".node").forEach((n) => { pos[n.dataset.id].y = Y(n.dataset.id); n.style.top = `${pos[n.dataset.id].y}px`; });
+  const tall = rowTop[0] + (rowH[0] || H) + 50, canvas = $("canvas"), svg = $("mapEdges");
+  canvas.style.height = `${tall}px`; svg.setAttribute("height", tall);
   $("mapEdges").innerHTML = edgesFor(hs);
   const keyName = `map/${s.slug}`;
   mapView = mapViews[keyName] || null;
