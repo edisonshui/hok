@@ -1639,3 +1639,13 @@ html.glass .first-run .fr-opt.on{box-shadow:inset 0 1px 0 var(--glass-edge),inse
 .fr-fly{position:fixed;z-index:50;pointer-events:none;transform-origin:50% 50%}
 .home-fox.away{opacity:0!important;transition:none}
 @media (min-width:1700px){.first-run .fr-head{font-size:40px;letter-spacing:-.022em}.first-run .fr-hello{font-size:44px}.first-run .fr-sub{font-size:17px;line-height:25px;max-width:500px}.first-run .fr-col{width:min(580px,calc(100% - 96px))}}
+.mglue,.katex.knb{white-space:nowrap}   /* a formula and the punctuation touching it wrap as one (markdown.js, glueMath) */
+/* With the plan open the header has less room, and its right side ran under the panel, leaving a sliver of the note
+   button (Edison, 10 Dec). The open plan already shows the bricks and the count, so the header drops its "Now", its bricks and its
+   own plan button (the panel has one), and the status words shorten with "…" before anything slides out of sight. */
+.s-head-r:has(.icon-btn.flip.on) :is(.s-now,.s-bond,.icon-btn.flip){display:none}
+.s-head-r>*{flex:none}
+.s-head-r .s-now{flex:0 1000 auto;min-width:0}
+.s-head-r .status-line{flex:0 1 auto;min-width:0;overflow:hidden}
+.s-head-r .status-line .st-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.s-head-r .status-line>:is(svg,.spin){flex:none}

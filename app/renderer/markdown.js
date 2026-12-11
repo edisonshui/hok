@@ -150,6 +150,31 @@ function keepSvg(key, svg) {
 // unknown command as red text (14 Nov, Edison: the d of dy came out as a red \differentialD). Messages already in the
 // log keep them, so the thread teaches KaTeX their meaning. New messages are written in plain LaTeX (app.js, msgValue).
 window.MATH_MACROS = { "\\differentialD": "\\mathrm{d}", "\\exponentialE": "e", "\\imaginaryI": "i", "\\imaginaryJ": "j" };
+// A line never starts with the ")" or "." that closes a formula, nor ends on the "(" that opens one (10 Dec, Edison:
+// "(since $u \ge 0$)." wrapped with ")." alone at the start of a line). The browser may break between a formula and
+// the text touching it, so each formula and the punctuation stuck to it go into one span that does not wrap.
+function glueMath(el) {
+  for (const f of el.querySelectorAll(".katex")) {
+    // auto-render puts each formula in a bare span of its own; that span is what sits beside the text
+    const p = f.parentElement, k = p && p.tagName === "SPAN" && !p.className && p.childNodes.length === 1 ? p : f;
+    if (f.closest(".katex-display")) continue;
+    // A short formula never breaks inside, so ⟨u cos v, u sin v, −u⟩ is not split after its "<" (Edison, 10 Dec, in
+    // a sent message). KaTeX lets a line break after any = or < or +, which a long formula still needs.
+    const html = f.querySelector(".katex-html");
+    if (html && html.textContent.length <= 40) f.classList.add("knb");
+    if (k.parentElement && k.parentElement.classList.contains("mglue")) continue;
+    const prev = k.previousSibling, next = k.nextSibling;
+    const before = prev && prev.nodeType === 3 ? /[(\[{“‘"']+$/.exec(prev.nodeValue) : null;
+    const after = next && next.nodeType === 3 ? /^[)\]}.,;:!?’”"'%]+/.exec(next.nodeValue) : null;
+    if (!before && !after) continue;
+    const glue = document.createElement("span");
+    glue.className = "mglue";
+    k.before(glue);
+    if (before) { prev.nodeValue = prev.nodeValue.slice(0, before.index); glue.append(before[0]); }
+    glue.append(k);
+    if (after) { next.nodeValue = next.nodeValue.slice(after[0].length); glue.append(after[0]); }
+  }
+}
 async function typeset(el, onMath) {
   if (!el || !needsLibs(el)) { if (el && onMath) onMath(); return; }
   await loadLibs();
@@ -160,6 +185,7 @@ async function typeset(el, onMath) {
       macros: { ...window.MATH_MACROS },
       ignoredClasses: ["codeblock", "mermaid", "cash"],
     });
+    glueMath(el);
   }
   if (onMath) onMath();
   const diagrams = [...el.querySelectorAll(".mermaid:not([data-done])")];

@@ -485,12 +485,14 @@ function paintStatus() {
   const el = $("statusLine");
   if (!el) return;
   const s = subj(route.slug);
-  el.innerHTML = busy() && drawing() ? `<i class="spin"></i>Drawing the picture…`
-    : busy() ? `<i class="spin"></i>The tutor is writing…`
-    : T.running && lastSaved ? `${icon("check")}Saved to record · ${hhmm(lastSaved)}`
-    : T.running ? `${esc(tutorName())} is running`
-    : T.starting ? `<i class="spin"></i>Starting…`
-    : T.ended ? "The tutor stopped"
+  // The words sit in their own span so a narrow header can cut them with "…" (styles.css, the plan-open header).
+  const w = (t) => `<span class="st-t">${t}</span>`;
+  el.innerHTML = busy() && drawing() ? `<i class="spin"></i>${w("Drawing the picture…")}`
+    : busy() ? `<i class="spin"></i>${w("The tutor is writing…")}`
+    : T.running && lastSaved ? `${icon("check")}${w(`Saved to record · ${hhmm(lastSaved)}`)}`
+    : T.running ? w(`${esc(tutorName())} is running`)
+    : T.starting ? `<i class="spin"></i>${w("Starting…")}`
+    : T.ended ? w("The tutor stopped")
     : "";   // idle, the header's "Now" line says where you are
   paintSend();
   updatePill();   // writing turns to "New reply below" when the reply ends
@@ -1092,7 +1094,7 @@ const qLiveHtml = (text) => text.trim() ? renderMd(text) : `<div class="working 
 // Math in a reply still streaming draws as it arrives (Edison, 7 Nov: the formula stayed raw until the reply ended).
 // Only the math: a diagram waits for the finished reply, since half a diagram cannot be drawn.
 function qMath(el) {
-  if (window.renderMathInElement) window.renderMathInElement(el, { delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }, { left: "\\(", right: "\\)", display: false }], throwOnError: false, macros: { ...window.MATH_MACROS }, ignoredClasses: ["codeblock", "mermaid", "cash"] });
+  if (window.renderMathInElement) window.renderMathInElement(el, { delimiters: [{ left: "$$", right: "$$", display: true }, { left: "$", right: "$", display: false }, { left: "\\(", right: "\\)", display: false }], throwOnError: false, macros: { ...window.MATH_MACROS }, ignoredClasses: ["codeblock", "mermaid", "cash"] }), glueMath(el);
   else typeset(el);
 }
 function paintQuestion(toEnd) {
@@ -2265,7 +2267,9 @@ function mathSteps(html) {
 // Two spacing fixes inside a chip (Edison, 10 Dec screenshots): the cursor after an integral's limits stood against
 // the lower limit, so it sits 3px further right; and a fraction's letters touched its bar (opp over hyp), so the top
 // rises and the bottom drops a little. Only the drawing moves, not the layout, so nothing around it shifts.
-const CHIP_WRAP_CSS = `.ML__caret::after{left:2px!important}
+// ⌘I's upright words are set in the math's own roman (KaTeX Main), as the replies draw \text{}, not in the app's
+// sans (Edison, 10 Dec: "ugly non italic font").
+const CHIP_WRAP_CSS = `.ML__text{font-family:KaTeX_Main,'Times New Roman',serif!important}.ML__caret::after{left:2px!important}
   .ML__mfrac>.ML__vlist-t>.ML__vlist-r>.ML__vlist>.ML__center:last-child{transform:translateY(-.08em)}
   .ML__mfrac>.ML__vlist-t>.ML__vlist-r>.ML__vlist>.ML__center:first-child{transform:translateY(.06em)}
   .ML__latex,.ML__base{white-space:normal!important;width:auto!important}.ML__base{display:inline!important}
