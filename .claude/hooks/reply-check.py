@@ -130,7 +130,9 @@ SKIP_COMMANDS = {"end", "close", "start", "review"}   # replies shaped by a skil
 # 1,175 real tutoring replies it would hold 134 (11%), almost all a check plus a
 # second check or a logistics question.
 KINDS = ("length", "questions", "verdict", "nudge", "machinery", "report", "drawing")
-HOLD = {"machinery", "report", "questions"}
+# `math` joined HOLD on 11 Dec 2026 (Edison: tutor math in the text font, a plain-text "∂" that did not look like
+# the symbol). Replayed over 2,320 logged replies it holds 37 (1.6%), none from 3 to 10 Dec.
+HOLD = {"machinery", "report", "questions", "math"}
 
 # The closing lines of an engineering report: Where, Your check, On you, and a
 # Skills followed paragraph. They come from the global rules for coding work,
@@ -255,6 +257,24 @@ def typed_drawing(text):
         if corners and TYPED_ARROW.search(body):
             return corners[0].strip()
     return ""
+
+
+# Math written as plain text: Greek letters, superscripts, roots, integrals,
+# comparisons and <a, b, c> vectors outside $...$. Hok and Obsidian typeset only
+# what sits in math marks, so bare math shows in the text font beside the
+# learner's typeset math (tutor.md: wrap math in $...$). On 11 Dec 2026 4 of 5
+# replies wrote "F = <0, 0, z>" and "rho^2 sin phi" bare; replayed over 2,320 logged
+# replies it finds 37, none from 3 to 10 Dec.
+BARE_MATH = re.compile(
+    r"[\u0391-\u03A9\u03B1-\u03C9\u03D5\u03F5]|[\u00B2\u00B3\u2070-\u209F]"
+    r"|[\u221A\u222B-\u2230\u2202\u2207\u2264\u2265\u2260\u2248\u27E8\u27E9]"
+    r"|<\s*%s\s*,\s*%s\s*(?:,\s*%s\s*)?>" % ((r"-?(?![A-Z][a-z])[\w.+\-*/^]{1,6}",) * 3))
+
+
+def bare_math(text):
+    """Math symbols in the prose outside math marks and code, in order seen."""
+    body = CODE_SPAN.sub(" ", prose(text))
+    return [match.group(0) for match in BARE_MATH.finditer(body)]
 
 
 def is_nudge(text):
@@ -451,6 +471,11 @@ def reply_findings(reply, asked=(), learner=None, command=""):
         problems.append(("drawing", "The reply types a diagram out as text (\"%s\"). Draw it as a mermaid block "
                         "instead; box drawing stays only in a picker probe or a grid that lines up cell by "
                         "cell (diagrams.md)." % drawn[:80]))
+    symbols = bare_math(text)
+    if symbols:
+        problems.append(("math", "The reply writes math as plain text (%s), so it shows in the text font. Put every "
+                        "expression in $...$, the whole of it (\"$F = \\langle 0, 0, z \\rangle$\", "
+                        "\"$\\rho^2 \\sin\\varphi$\", \"$\\partial x/\\partial u$\"), as tutor.md asks." % " ".join(dict.fromkeys(symbols))))
     names = machinery(text)
     if names:
         problems.append(("machinery", "The prose names %s. Say the topic's name instead; the learner never reads "

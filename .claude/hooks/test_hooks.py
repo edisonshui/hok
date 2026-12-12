@@ -3485,6 +3485,16 @@ eq("code spans are not prose", rc.machinery("Type `python3 run.py` to start."), 
 eq("a lower-case word is not the checker", rc.machinery("the jev of it"), [])
 eq("N2 the molecule is not a node", rc.machinery("N2 is a gas."), [])
 
+section("reply-check: math written as plain text")
+DEC11 = "Your volume factor \u03c1\u00b2 sin \u03c6 is right. Find the flux of F = <0, 0, z> through it."
+eq("the 11 Dec reply is found", rc.bare_math(DEC11), ["\u03c1", "\u00b2", "\u03c6", "<0, 0, z>"])
+eq("it reports as math", [k for k, _ in rc.reply_findings([DEC11])], ["math"])
+eq("math in $...$ is fine", rc.bare_math("Your factor $\\rho^2 \\sin\\varphi$ is right, and $F = \\langle 0, 0, z \\rangle$."), [])
+eq("code spans are fine", rc.bare_math("Use `a \u2264 b` and `<1, 2>` in code."), [])
+eq("a Java type is not a vector", rc.bare_math("A List<String, Integer> holds pairs."), [])
+eq("math holds the reply", "math" in rc.HOLD, True)
+eq("a plain-text partial is found", rc.bare_math("The side vector is <\u2202x/\u2202u, \u2202y/\u2202u, 0>."), ["\u2202"] * 4)
+
 section("reply-check: a diagram typed out as text")
 PLAN_12NOV = ("Here's the plan. Five steps:\n\n```\n1. conditional probability \u2500\u2500> 2. independence test \u2500\u2500\u2510\n"
               "          \u2514\u2500\u2500\u2500\u2500\u2534\u2500\u2500> 5. timed table\n3. what ML does \u2500\u2500> 4. overfitting\n```\n\nReady?")
@@ -3730,7 +3740,7 @@ eq("the hook fails open on an unreadable transcript",
 rc.HOLD = DEFAULT_HOLD
 
 section("reply-check: only machinery holds by default; the rest log what they would hold")
-eq("the default holds the machinery, report and two-question checks", rc.HOLD, {"machinery", "report", "questions"})
+eq("the default holds the machinery, report, two-question and plain-text math checks", rc.HOLD, {"machinery", "report", "questions", "math"})
 eq("a confidence follow-up is part of the check, not a second question",
    [kind for kind, _ in rc.reply_findings(["Which indexes can you drop for target 13? How sure are you (0, 30, 50, 70, 90, or 100)?"])], [])
 eq("a why-or-why-not follow-up is part of the check",
