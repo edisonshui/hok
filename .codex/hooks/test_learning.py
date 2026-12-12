@@ -211,6 +211,32 @@ class LearningHookTest(unittest.TestCase):
         self.assertIn("int x = 5;", notice)
         self.assertNotIn("int x = 5;", self.event("UserPromptSubmit", "t3", prompt="and again"))
 
+    def patch(self, *paths):
+        return "*** Begin Patch\n" + "".join(f"*** Update File: {p}\n@@\n-a\n+b\n" for p in paths) + "*** End Patch\n"
+
+    def tool(self, turn, name, command):
+        return self.event("PreToolUse", turn, tool_name=name, tool_input={"command": command}, cwd=str(self.vault))
+
+    def test_edit_guard_denies_rules_and_preferences_until_a_yes(self):
+        self.event("UserPromptSubmit", "t1", prompt="$learn-resume oop")
+        denied = self.tool("t1", "apply_patch", self.patch("learn/system/tutor.md"))
+        self.assertEqual(denied["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIn("learn/system/tutor.md", denied["hookSpecificOutput"]["permissionDecisionReason"])
+        # Anything but a yes keeps it denied; a yes lets that turn's edits through.
+        self.event("UserPromptSubmit", "t2", prompt="why do you want to change it")
+        self.assertTrue(self.tool("t2", "apply_patch", self.patch("learn/system/tutor.md")))
+        self.event("UserPromptSubmit", "t3", prompt="yes, go ahead")
+        self.assertEqual(self.tool("t3", "apply_patch", self.patch("learn/system/tutor.md")), "")
+        self.assertEqual(self.tool("t3", "apply_patch", self.patch(str(self.vault / "learn/me/preferences.md"))), "")
+
+    def test_edit_guard_reads_shell_writes_and_leaves_other_files_alone(self):
+        self.event("UserPromptSubmit", "t1", prompt="update things")
+        self.assertTrue(self.tool("t1", "Bash", "sed -i '' 's/a/b/' learn/me/preferences.md"))
+        self.assertTrue(self.tool("t1", "Bash", "echo x >> learn/system/tutor.md"))
+        self.assertEqual(self.tool("t1", "Bash", "cat learn/system/tutor.md"), "")
+        self.assertEqual(self.tool("t1", "apply_patch", self.patch("learn/subjects/oop/record.md")), "")
+        self.assertEqual(self.tool("t1", "apply_patch", self.patch("/tmp/learn/system/x.md")), "")
+
 
 if __name__ == "__main__":
     unittest.main()

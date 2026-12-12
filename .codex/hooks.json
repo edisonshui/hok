@@ -1,5 +1,5 @@
 {
-  "description": "Show learning state at startup, log Codex turns, and time active learning sessions.",
+  "description": "Show learning state at startup, log Codex turns, time active learning sessions, check tutoring replies, and guard edits to the teaching rules and preferences.",
   "hooks": {
     "SessionStart": [
       {
@@ -27,6 +27,18 @@
     ],
     "Stop": [
       {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/.codex/hooks/learning.py\" hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch|Bash",
         "hooks": [
           {
             "type": "command",

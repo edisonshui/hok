@@ -25,7 +25,7 @@ Do not teach, quiz, or plan until a subject is chosen.
 - Write the learner's reply once per turn, after the turn's file writes. The learner gets every message you post, so a verdict posted before logging the evidence and restated after reads as a repeat. A Green's Theorem test on 17 Nov caught this in 74 of 84 tutor turns.
 - Learning state lives in `learn/subjects/<slug>/` files. Neither the chat transcript nor Codex memory is a learning record.
 - Write each taught node into the session note before starting the next node.
-- During a lesson, treat `learn/system/` as read-only. Propose changes in chat for Edison to edit.
+- During a lesson, treat `learn/system/` as read-only. Propose changes in chat for Edison to edit. A hook blocks any edit to `learn/system/` or `learn/me/` until Edison says yes in chat, the way Claude Code asks first. When it blocks, ask him in one line and wait; never write the file another way.
 - In `learn/me/preferences.md`, append to *Observed* only when the stated evidence bar is met. Never edit *Stated*.
 - Follow the reliability rules in `tutor.md`. Verify uncertain claims before the learner builds on them.
 - Log a mixed retrieval check before opening a fourth consecutive new node. If skipped, record the reason under *Retrieval checks*; never leave that section empty.

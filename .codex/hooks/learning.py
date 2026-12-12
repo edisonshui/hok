@@ -159,6 +159,57 @@ def session_start(vault, subject=None):
     return start_context(vault, subject, host="codex")
 
 
+# The edit guard. Claude Code asks before any edit to the teaching rules (learn/system/) or the learner's
+# preferences (learn/me/) through an `ask` rule in .claude/settings.json. A Codex hook cannot ask, so it denies
+# the edit and tells the tutor to ask in chat; Edison's yes as the next message lets that turn's edits through
+# (12 Dec 2026: Codex had only AGENTS.md's written rule, so nothing stopped a mid-lesson edit to tutor.md).
+GUARDED = ("learn/system", "learn/me")
+PATCH_PATHS = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$", re.M)
+SHELL_WRITE = re.compile(r">|\b(?:sed|perl)\s+-i|\btee\b|\b(?:mv|cp|rm|truncate|touch)\s", re.I)
+YES = re.compile(r"^\s*(?:y|yes|yeah|yep|ok|okay|sure|approved?|go ahead|do it|yes,? (?:go ahead|do it|edit it))[\s.!]*$", re.I)
+
+
+def guarded_targets(vault, payload):
+    """The guarded files an apply_patch or shell command would change, as vault-relative paths."""
+    tool = payload.get("tool_name")
+    command = str((payload.get("tool_input") or {}).get("command", ""))
+    cwd = Path(payload.get("cwd") or vault)
+    if tool == "apply_patch":
+        paths = [a or b for a, b in PATCH_PATHS.findall(command)]
+    elif tool == "Bash" and SHELL_WRITE.search(command):
+        paths = re.findall(r"[\w./~-]*learn/(?:system|me)\b[\w./-]*", command)
+    else:
+        return []
+    found = []
+    for raw in paths:
+        path = Path(raw.strip()).expanduser()
+        try:
+            rel = (path if path.is_absolute() else cwd / path).resolve().relative_to(vault.resolve()).as_posix()
+        except ValueError:
+            continue
+        if rel.startswith(GUARDED) and rel not in found:
+            found.append(rel)
+    return found
+
+
+def guard_edit(vault, state, payload):
+    """Deny an edit to the teaching rules or preferences until Edison says yes in chat."""
+    targets = guarded_targets(vault, payload)
+    if not targets:
+        return ""
+    prompts = [item["text"] for item in state["entries"] if item["role"] == "user"]
+    if state.get("edit_asked") and prompts and YES.match(prompts[-1]):
+        return ""
+    state["edit_asked"] = True
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+            "permissionDecisionReason": (
+                "Edit guard: " + ", ".join(targets) + " holds Edison's teaching rules or preferences, which change "
+                "only with his yes (AGENTS.md: during a lesson, learn/system/ is read-only). Do not work around this. "
+                "Stop and ask him in one line which file you want to change and why, then wait. If his next message "
+                "is a yes, retry the same edit and it goes through. If $learn-end was writing preferences, a no "
+                "counts as a blocked write for step 7.")}}
+
+
 def check_reply(vault, rt, state, sid, payload):
     """Hold a rule-breaking tutoring reply back once, the way reply-check.py's Stop hook does for Claude Code.
 
@@ -259,6 +310,11 @@ def hook(vault, payload):
                 if problems:
                     state["save_problems"] = (state.get("save_problems", []) + problems)[-10:]
             decision = check_reply(vault, rt, state, sid, payload)
+        if event == "PreToolUse":
+            # Only the guard runs here: the logs and the clock don't change on a tool call.
+            decision = guard_edit(vault, state, payload)
+            shared.atomic_write(path, json.dumps(state, ensure_ascii=False))
+            return decision
         shared.atomic_write(path, json.dumps(state, ensure_ascii=False))
         shared.atomic_write(rt / "active-session", sid)
         for subject in {previous_subject, state.get("subject")} - {None}:
@@ -314,6 +370,8 @@ def main():
             result = hook(vault, payload)
             if payload.get("hook_event_name") == "Stop":
                 print(json.dumps(result) if isinstance(result, dict) else '{"continue": true}')
+            elif isinstance(result, dict):
+                print(json.dumps(result))
             elif result:
                 print(result)
         except Exception as error:
