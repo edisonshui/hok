@@ -50,10 +50,12 @@ function readState() {
 }
 
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
+const logName = () => (config.host === "codex" ? "codex-log.md" : "log.md");
 function readSession(slug) {
   if (!config.vault || !SLUG.test(slug || "")) return { slug, conversations: [], note: null };
   const folder = path.join(config.vault, "learn", "subjects", slug);
-  const log = path.join(folder, "log.md");
+  // Codex writes its own codex-log.md (.codex/hooks/learning.py), so each tutor's log stays its own.
+  const log = path.join(folder, logName());
   const sessions = path.join(folder, "sessions");
   const notes = fs.existsSync(sessions) ? fs.readdirSync(sessions).filter((f) => f.endsWith(".md")).sort() : [];
   const latest = notes[notes.length - 1];
@@ -81,11 +83,13 @@ function watchVault() {
       const parts = file.split(path.sep);
       if (parts[0] === "subjects" && parts[1]) {
         const slug = parts[1];
-        if (parts[2] === "log.md" || parts[2] === "sessions") {
-          const kind = parts[2] === "log.md" ? "log" : "note";
+        const isLog = parts[2] === "log.md" || parts[2] === "codex-log.md";
+        if (isLog || parts[2] === "sessions") {
+          const kind = isLog ? "log" : "note";
+          if (isLog && parts[2] !== logName()) return;   // the other tutor's log
           clearTimeout(logTimers[slug + kind]);
           logTimers[slug + kind] = setTimeout(() => send("session:changed", { slug, kind }), 120);
-          if (parts[2] === "log.md") return;
+          if (isLog) return;
         }
         if (parts[2] === "progress.md") return;  // generated from the records; they are watched already
       }

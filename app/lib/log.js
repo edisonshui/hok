@@ -9,6 +9,10 @@
 
 const CALLOUT = /^> \[!(\w+)\][+-]?\s*(.*)$/;
 const MODEL = /^\*[^*]+·[^*]+\*$/;
+// Codex's codex-log.md (.codex/hooks/learning.py) opens each conversation with
+// a bare italic model name and a line saying how its replies were captured.
+const CODEX_MODEL = /^\*[^*]+\*$/;
+const CODEX_CAPTURE = /^(Transcript messages|Completed-turn summary)$/;
 
 // A picker the hook held back comes back as an "answer" holding the hook's own
 // message. It is plumbing, not something the learner said (cs124-quiz9, 2026-10-26).
@@ -36,7 +40,12 @@ function parseLog(text) {
     while (i < lines.length) {
       const line = lines[i];
       const head = line.match(CALLOUT);
-      if (!convo.model && MODEL.test(line.trim())) {
+      const atTop = !convo.items.length && !tutor.join("").trim();
+      if (atTop && CODEX_CAPTURE.test(line.trim())) {
+        i++;
+        continue;
+      }
+      if (!convo.model && (MODEL.test(line.trim()) || (atTop && CODEX_MODEL.test(line.trim())))) {
         convo.model = line.trim().replace(/^\*|\*$/g, "");
         i++;
         continue;

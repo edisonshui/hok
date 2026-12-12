@@ -116,3 +116,33 @@ test("every real subject log in the vault parses without throwing", () => {
     if (fs.existsSync(file)) assert.ok(Array.isArray(readLog(fs.readFileSync(file, "utf8"))), slug);
   }
 });
+
+// The shape .codex/hooks/learning.py's save_log writes.
+const CODEX_SAMPLE = `---
+type: learning-chat-log
+source: codex
+---
+
+# Codex chat log
+
+> [!info] Codex chat log
+> Transcript messages appear when available.
+
+## Conversation — 2026-12-12
+
+*gpt-5.5*
+
+Transcript messages
+
+> [!quote] You · 10:01
+> $learn-resume oop
+
+Picking up at constructors.
+`;
+
+test("reads a Codex log: bare model line, no capture line in the thread", () => {
+  const [convo] = readLog(CODEX_SAMPLE);
+  assert.strictEqual(convo.model, "gpt-5.5");
+  assert.deepStrictEqual(convo.items.map((x) => x.kind), ["you", "tutor"]);
+  assert.strictEqual(convo.items[1].text, "Picking up at constructors.");
+});
