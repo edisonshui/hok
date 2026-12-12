@@ -8,6 +8,7 @@ The log uses the transcript when available and falls back to final messages.
 
 import argparse
 import fcntl
+import hashlib
 import importlib.util
 import json
 import re
@@ -24,7 +25,16 @@ spec = importlib.util.spec_from_file_location("shared_learning_clock", CLAUDE_HO
 shared = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(shared)
 
+# The tutoring reply check Claude Code runs on Stop (.claude/hooks/reply-check.py). Codex runs the same checks on
+# the same reply, read from this hook's own state instead of a Claude transcript (12 Dec 2026: Codex tutoring
+# replies went unchecked while six fixes landed on the Claude side).
+spec = importlib.util.spec_from_file_location("shared_reply_check", CLAUDE_HOOKS / "reply-check.py")
+reply_check = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reply_check)
+
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,63}$")
+LEARN_END = re.compile(r"^\s*[$/]learn-end(?:\s|$)", re.I)
+LEARN_COMMAND = re.compile(r"^\s*[$/]learn-[a-z]+", re.I)
 SKILL_SUBJECT = re.compile(r"(?:^|\s)(?:\$|/)?learn-(?:start|resume|practice)\s+([a-z0-9][a-z0-9-]{0,63})(?=\s|$)", re.I)
 
 
@@ -149,6 +159,50 @@ def session_start(vault, subject=None):
     return start_context(vault, subject, host="codex")
 
 
+def check_reply(vault, rt, state, sid, payload):
+    """Hold a rule-breaking tutoring reply back once, the way reply-check.py's Stop hook does for Claude Code.
+
+    Runs only while a subject is selected and never on a continuation another Stop hook asked for. The turns come
+    from this hook's state: the tutor's replies before the learner's last message, that message, and this reply.
+    Codex commands start with $; they are read as the / commands reply-check.py knows.
+    """
+    if payload.get("stop_hook_active") or not state.get("subject"):
+        return ""
+    items = []
+    for item in state["entries"]:
+        if item["role"] == "user":
+            text = re.sub(r"^(\s*)\$learn-", r"\1/learn-", item["text"])
+            items.append({"who": "learner", "kind": "text", "text": text})
+        else:
+            text = shared.save_note.strip(item["text"])
+            if text.strip():
+                items.append({"who": "tutor", "kind": "text", "text": text})
+    asked, learner, reply = reply_check.split_last_turn(items)
+    command = reply_check.learner_command(learner)
+    if command in reply_check.SKIP_COMMANDS or not reply:
+        return ""
+    findings = reply_check.reply_findings(reply, asked, learner, command)
+    if not findings:
+        return ""
+    digest = hashlib.sha256("\n\n".join(reply).encode("utf-8")).hexdigest()[:16]
+    logged = [(kind, text) for kind, text in findings if kind not in reply_check.HOLD]
+    if logged:
+        reply_check.log_would_hold(vault, sid, digest, logged, reply)
+    problems = [text for kind, text in findings if kind in reply_check.HOLD]
+    if not problems:
+        return ""
+    flagged = state.setdefault("reply_check_flagged", [])
+    if digest in flagged:
+        return ""   # held once already; the same reply is never held twice
+    flagged.append(digest)
+    del flagged[:-reply_check.FLAGGED_KEEP]
+    state["entries"][-1]["held"] = True
+    return {"decision": "block", "reason": (
+        "Reply check (tutor.md): " + " ".join(problems)
+        + " Rewrite the reply with these fixed; the same reply is never held twice."
+        + " The learner sees only the rewrite, so it must not mention this check, a hook, or the rewrite.")}
+
+
 def hook(vault, payload):
     event = payload.get("hook_event_name")
     sid = session_id(payload)
@@ -163,12 +217,18 @@ def hook(vault, payload):
             state["model"] = payload["model"]
         if payload.get("transcript_path"):
             state["transcript_path"] = payload["transcript_path"]
-        notice = ""
+        notice, decision = "", ""
         previous_subject = state.get("subject")
         if event == "UserPromptSubmit":
             prompt = payload.get("prompt", "")
+            # $learn-end closes the route the way obsidian-live.py does for Claude Code: its own turn stays with the
+            # subject, and the next message that is not a $learn-* command leaves it.
+            if state.get("ended") and not LEARN_COMMAND.match(prompt):
+                state["subject"], state["ended"] = None, False
             if subject := subject_from_prompt(vault, prompt):
-                state["subject"] = subject
+                state["subject"], state["ended"] = subject, False
+            elif state.get("subject") and LEARN_END.match(prompt):
+                state["ended"] = True
             turn = payload.get("turn_id") or "prompt-" + str(len(state["entries"]))
             if prompt and not any(item.get("turn") == turn and item["role"] == "user" for item in state["entries"]):
                 state["entries"].append({"turn": turn, "role": "user", "text": prompt,
@@ -177,9 +237,15 @@ def hook(vault, payload):
                     notice = shared.update_clock(vault, rt, state, "prompt")
                 if state.get("save_problems"):
                     notice = "\n\n".join(p for p in (notice, shared.save_note.notice(state.pop("save_problems"))) if p)
+            # Code the learner sent from the Obsidian Code runner pane reaches the tutor with the next prompt.
+            if code := shared.take_share(vault / ".claude" / "obsidian-live", state):
+                notice = "\n\n".join(p for p in (notice, code) if p)
         elif event == "Stop":
             message = payload.get("last_assistant_message")
             turn = payload.get("turn_id") or "reply-" + str(len(state["entries"]))
+            if payload.get("stop_hook_active") and message:
+                # The rewrite of a reply the check held back replaces the held draft in the log.
+                state["entries"] = [item for item in state["entries"] if not item.get("held")]
             if message and not any(item.get("turn") == turn and item["role"] == "assistant" for item in state["entries"]):
                 state["entries"].append({"turn": turn, "role": "assistant", "text": message,
                                          "time": stamp(), "subject": state.get("subject")})
@@ -192,12 +258,15 @@ def hook(vault, payload):
                     problems = [f"the save hook failed ({error})"]
                 if problems:
                     state["save_problems"] = (state.get("save_problems", []) + problems)[-10:]
+            decision = check_reply(vault, rt, state, sid, payload)
         shared.atomic_write(path, json.dumps(state, ensure_ascii=False))
         shared.atomic_write(rt / "active-session", sid)
         for subject in {previous_subject, state.get("subject")} - {None}:
             save_log(vault, rt, subject)
         if event == "SessionStart":
             return session_start(vault, state.get("subject"))
+        if event == "Stop":
+            return decision
         return notice
 
 
@@ -244,7 +313,7 @@ def main():
         try:
             result = hook(vault, payload)
             if payload.get("hook_event_name") == "Stop":
-                print('{"continue": true}')
+                print(json.dumps(result) if isinstance(result, dict) else '{"continue": true}')
             elif result:
                 print(result)
         except Exception as error:

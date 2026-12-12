@@ -162,6 +162,55 @@ class LearningHookTest(unittest.TestCase):
         self.assertEqual(log.count("Final reply"), 1)
         self.assertNotIn("Reply not captured for this prompt", log)
 
+    def test_reply_check_holds_a_tutoring_reply_once_and_logs_the_rewrite(self):
+        self.event("UserPromptSubmit", "t1", prompt="$learn-resume oop")
+        draft = "Good. Next we open the node about constructors. Look at learn-status.py to see your progress."
+        held = self.event("Stop", "t1", last_assistant_message=draft)
+        self.assertEqual(held["decision"], "block")
+        self.assertIn("Reply check (tutor.md)", held["reason"])
+        # The same reply is never held twice.
+        self.assertEqual(self.event("Stop", "t1", last_assistant_message=draft), "")
+        # The rewrite comes back as a continuation: never held, and it replaces the draft in the log.
+        rewrite = "Good. Next up is constructors."
+        self.assertEqual(self.event("Stop", "t1", last_assistant_message=rewrite, stop_hook_active=True), "")
+        log = (self.vault / "learn/subjects/oop/codex-log.md").read_text()
+        self.assertIn(rewrite, log)
+        self.assertNotIn("learn-status.py", log)
+
+    def test_reply_check_skips_chats_with_no_subject_and_skill_turns(self):
+        self.event("UserPromptSubmit", "t1", prompt="Fix the hook in learn-status.py")
+        self.assertEqual(self.event("Stop", "t1", last_assistant_message="Edited learn-status.py."), "")
+        self.event("UserPromptSubmit", "t2", prompt="$learn-resume oop")
+        self.event("Stop", "t2", last_assistant_message="Picking up where we left off.")
+        self.event("UserPromptSubmit", "t3", prompt="$learn-end")
+        self.assertEqual(self.event("Stop", "t3", last_assistant_message="Saved learn-status.py output."), "")
+
+    def test_learn_end_closes_the_route_after_its_own_turn(self):
+        self.event("UserPromptSubmit", "t1", prompt="$learn-resume oop")
+        self.event("Stop", "t1", last_assistant_message="Lesson reply")
+        self.event("UserPromptSubmit", "t2", prompt="$learn-end")
+        self.event("Stop", "t2", last_assistant_message="Wrap-up reply")
+        self.event("UserPromptSubmit", "t3", prompt="Unrelated question about git")
+        self.event("Stop", "t3", last_assistant_message="Git answer")
+        log = (self.vault / "learn/subjects/oop/codex-log.md").read_text()
+        self.assertIn("Wrap-up reply", log)
+        self.assertNotIn("Git answer", log)
+
+    def test_code_runner_share_reaches_the_tutor_once(self):
+        from datetime import datetime, timezone
+        self.event("UserPromptSubmit", "t1", prompt="$learn-resume oop")
+        self.event("Stop", "t1", last_assistant_message="Send me your attempt.")
+        # The learner presses Send to tutor in the runner pane; the next prompt carries the code.
+        runner = self.vault / ".claude/obsidian-live/runner"
+        runner.mkdir(parents=True)
+        (runner / "shared.json").write_text(json.dumps({
+            "id": "share-1", "subject": "oop", "language": "java", "code": "int x = 5;",
+            "exit_code": 0, "ms": 12, "sent_at": datetime.now(timezone.utc).isoformat()}))
+        notice = self.event("UserPromptSubmit", "t2", prompt="here it is")
+        self.assertIn("Code runner", notice)
+        self.assertIn("int x = 5;", notice)
+        self.assertNotIn("int x = 5;", self.event("UserPromptSubmit", "t3", prompt="and again"))
+
 
 if __name__ == "__main__":
     unittest.main()
