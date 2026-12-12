@@ -439,7 +439,8 @@ function paintIslands() {
 // keeps up while the plan panel is shut (12 Nov: the bricks waited until the panel was opened again).
 function headProgress(s) {
   const up = s.nodes.find((n) => n.id === s.up_next), done = s.nodes.filter((n) => ["solid", "checked", "decayed"].includes(n.status)).length;
-  const brick = (n) => `<i class="${n.status === "decayed" ? "due" : n.status === "solid" || n.status === "checked" ? "pass" : up && n.id === up.id ? "now" : "not"}" title="${esc(nodeName(n.name))}"></i>`;
+  const brick = (n) => { const l = brickLevel(n, s); return `<i class="${l.cls}" data-tip="${esc(nodeName(n.name))}
+${esc(levelName(l))}"></i>`; };
   return `${up ? `<span class="s-now">Now <b>${esc(nodeName(up.name))}</b></span>` : ""}<span class="s-count">${s.total ? s.proven : done} of ${s.total || s.nodes.length}</span><span class="s-bond" aria-hidden="true">${s.nodes.map(brick).join("")}</span>`;
 }
 function paintHeadProgress() {
@@ -692,6 +693,18 @@ function deadlinesThisWeek() {
   return S.subjects.filter((x) => x.status !== "done" && x.days_to_deadline !== null && x.days_to_deadline >= 0 && x.days_to_deadline < 7)
     .sort((a, b) => a.days_to_deadline - b.days_to_deadline);
 }
+// One level per skill, drawn the same wherever a brick is (11 Dec, Edison: taught bricks looked like untaught ones, and
+// pointing at a brick should say how well he knows it). The levels are the record's: planned, introduced, checked,
+// solid, decayed (learn/system/records.md).
+function brickLevel(n, s) {
+  const up = n.id === s.up_next, d = n.checked && n.checked !== "—" ? shortD(n.checked) : "";
+  if (n.status === "decayed") return { cls: "due", word: "Worth a refresh", tip: `Missed on a later check${d ? ` (${d})` : ""}. A short refresh, then one answer with no help, passes it again.` };
+  if (n.status === "solid") return { cls: "solid", word: d ? `Solid ${d}` : "Solid", tip: "Passed, then right again on a later day with no help." };
+  if (n.status === "checked") return { cls: "pass", word: d ? `Passed ${d}` : "Passed", tip: "Right again on a later day, with no help, makes it solid." };
+  if (n.status === "introduced") return { cls: up ? "learn now" : "learn", word: up ? "Learning" : "Taught", tip: "Not passed yet. One answer with no help passes it." };
+  return { cls: up ? "now" : "not", word: up ? "Up next" : "", tip: up ? "Up next, not taught yet." : "Not taught yet." };
+}
+const levelName = (l) => l.word || "Not taught yet";
 function discClass(n, s) {
   if (n.status === "solid") return "solid";
   if (n.status === "checked" || n.status === "decayed") return "checked";
@@ -1335,18 +1348,12 @@ function paintProgress2(s) {
   const due = s.deadline && s.status !== "done" ? (d !== null && d !== undefined && d < 0 ? `Deadline passed ${shortD(s.deadline)}` : `Due ${d !== null && d >= 0 && d < 7 ? deadlineWord(+d) + " " : ""}${shortD(s.deadline)}`) : "";
   const last = s.notes.length ? shortD(s.notes[s.notes.length - 1].name) : "";
   const sub = [due, sessions ? `${sessions} ${sessions === 1 ? "session" : "sessions"}${last ? `, last ${last}` : ""}` : "No sessions yet"].filter(Boolean).join(" · ");
-  const state = (n) => {
-    const c = discClass(n, s);
-    if (n.status === "decayed") return ["due", "Worth a refresh"];
-    if (c === "checked" || c === "solid") return ["pass", n.checked && n.checked !== "—" ? `Passed ${shortD(n.checked)}` : "Passed"];
-    if (up && n.id === up.id) return ["now", n.status === "introduced" ? "Learning" : "Up next"];
-    return ["not", ""];
-  };
-  const rows = s.nodes.map((n) => { const [bk, word] = state(n), isUp = up && n.id === up.id;
+  const state = (n) => { const l = brickLevel(n, s); return [l.cls, l.word, l]; };
+  const rows = s.nodes.map((n) => { const [bk, word, lvl] = state(n), isUp = up && n.id === up.id;
     // Pointing at a skill says what it is (7 Nov, Edison): what it lets you do, and when it was last checked.
-    const can = n.can_do ? `${bk === "pass" || bk === "due" ? "You can" : "You'll be able to"} ${md(n.can_do)}.` : "";
-    const seen = n.checked && n.checked !== "—" ? `Last checked ${shortD(n.checked)}` : bk === "not" ? "Not taught yet" : "";
-    const tip = can || seen ? `<div class="pg-tip" role="tooltip">${can ? `<p>${can}</p>` : ""}${seen ? `<span>${seen}</span>` : ""}</div>` : "";
+    const can = n.can_do ? `${["pass", "solid", "due"].includes(bk) ? "You can" : "You'll be able to"} ${md(n.can_do)}.` : "";
+    // The level first, what moves it up next, then what the skill lets you do.
+    const tip = `<div class="pg-tip" role="tooltip"><b class="pg-lv">${esc(levelName(lvl))}</b><p>${lvl.tip}</p>${can && !isUp ? `<p class="pg-can">${can}</p>` : ""}</div>`;
     return `<div class="pg-row ${bk}" tabindex="-1"><span class="s-bond pg-bk"><i class="${bk}"></i></span><div class="pg-name"><b>${md(n.name)}</b>${isUp && n.can_do ? `<span>You'll be able to ${md(n.can_do)}.</span>` : ""}</div><span class="pg-when">${word}</span>${tip}</div>`; }).join("");
   if (!put($("screen"), `<div class="content prog2">
     <div class="pg-head"><div><h1 class="t-title">${head}</h1><div class="pg-sub">${sub}</div></div>
@@ -1431,15 +1438,23 @@ function paintMap() {
   }
   const L = s.layout, W = 210, H = 92, GY = 64;
   const top = Math.max(...Object.values(L.rank));
-  const X = (v) => 60 + L.x[v], Y = (v) => 90 + (top - L.rank[v]) * (H + GY), pos = {};
+  // Each row is as tall as its tallest card, measured once the cards are drawn (11 Dec, Edison: cards with a can-do
+  // line ran past the fixed 92px row into the cards below, and their words overlapped).
+  const rowTop = {};
+  for (let r = top, y = 90; r >= 0; r--) { rowTop[r] = y; y += H + GY; }
+  const X = (v) => 60 + L.x[v], Y = (v) => rowTop[L.rank[v]], pos = {};
+  const rowH = {};
   s.nodes.forEach((n) => { pos[n.id] = { x: X(n.id) - W / 2 + 105, y: Y(n.id) }; });
   // Edges are drawn after the nodes are laid out, so each one ends at its node's real height.
+  // A line runs straight up through each row of cards and only bends in the gap between rows (12 Dec, Edison: long
+  // lines curved through the middle of a row and crossed behind its cards).
   const edgesFor = (hs) => L.chains.map(([a, b, chain]) => {
-    const pts = chain.map((v) => [X(v) + 105, Y(v) + H / 2]);
-    pts[0][1] = Y(a);
-    pts[pts.length - 1][1] = Y(b) + (hs[b] || H);
-    let d = `M${pts[0][0]} ${pts[0][1]}`;
-    for (let i = 1; i < pts.length; i++) { const [x1, y1] = pts[i - 1], [x2, y2] = pts[i], m = (y1 + y2) / 2; d += ` C ${x1} ${m}, ${x2} ${m}, ${x2} ${y2}`; }
+    const band = chain.map((v) => { const r = L.rank[v]; return [X(v) + 105, rowTop[r], rowTop[r] + (rowH[r] || H)]; });
+    let d = `M${band[0][0]} ${band[0][1]}`;
+    for (let i = 1; i < band.length; i++) {
+      const [x1, top1] = band[i - 1], [x2, top2, bottom2] = band[i], m = (top1 + bottom2) / 2;
+      d += ` C ${x1} ${m}, ${x2} ${m}, ${x2} ${bottom2} L ${x2} ${i < band.length - 1 ? top2 : Y(b) + (hs[b] || H)}`;
+    }
     return `<path d="${d}"/>`;
   }).join("");
   const widthPx = 120 + Math.max(...Object.values(L.x)) + W, heightPx = 140 + (top + 1) * (H + GY);
@@ -1450,20 +1465,31 @@ function paintMap() {
   };
   // On the glass (7 Nov, Edison: "box in a box", old style) the map sits straight on the panel in the app's own theme,
   // with the Skills bricks in place of the old check discs.
-  const brick = (n) => { const c = discClass(n, s); return `<span class="s-bond nd-bk"><i class="${n.status === "decayed" ? "due" : c === "checked" || c === "solid" ? "pass" : c === "up" || c === "learn" ? "now" : "not"}"></i></span>`; };
+  const brick = (n) => `<span class="s-bond nd-bk"><i class="${brickLevel(n, s).cls}"></i></span>`;
   if (!put(el, `<div class="mapwrap space grid" id="mapwrap"${GLASS ? "" : skyTheme()}><div class="map-glow" style="${subjVar(s)}"></div>
     <div class="canvas" id="canvas" style="width:${widthPx}px;height:${heightPx}px">
       <svg id="mapEdges" width="${widthPx}" height="${heightPx}" style="position:absolute;left:0;top:0;stroke:var(--color-line-strong)" stroke-width="1.4" fill="none"></svg>
-      ${s.nodes.map((n) => { const c = discClass(n, s); return `<div class="node ${c === "not" ? "not" : ""} ${c === "up" ? "upn" : ""}" data-id="${n.id}" style="left:${pos[n.id].x}px;top:${pos[n.id].y}px${line(n) ? `;min-height:${H}px` : ""}" title="${STATUS_WORD[n.status] || ""}">${GLASS ? brick(n) : discEl(n, s, "md")}<div><b>${md(n.name)}</b><span>${line(n)}</span></div></div>`; }).join("")}
+      ${s.nodes.map((n) => { const c = discClass(n, s); return `<div class="node ${c === "not" ? "not" : ""} ${c === "up" ? "upn" : ""}" data-id="${n.id}" style="left:${pos[n.id].x}px;top:${pos[n.id].y}px${line(n) ? `;min-height:${H}px` : ""}" title="${esc(levelName(brickLevel(n, s)))}. ${esc(brickLevel(n, s).tip)}">${GLASS ? brick(n) : discEl(n, s, "md")}<div><b>${md(n.name)}</b><span>${line(n)}</span></div></div>`; }).join("")}
     </div></div>
     <div class="card float mapctl">
       <button class="btn text" data-act="zoom" data-arg="in" aria-label="Zoom in">+</button><button class="btn text" data-act="zoom" data-arg="out" aria-label="Zoom out">−</button><button class="btn text" data-act="zoom" data-arg="fit" aria-label="Fit the map">Fit</button>
       <button class="btn sm" data-act="ink" data-tip="${key("↩")}" data-tip-side="up">${s.status === "done" ? "Practice" : "Resume"}</button>
     </div>`)) return;
   const wrap = $("mapwrap");
-  const hs = {};
-  wrap.querySelectorAll(".node").forEach((n) => { hs[n.dataset.id] = n.offsetHeight; });
-  $("mapEdges").innerHTML = edgesFor(hs);
+  // Laid out again once a card's math has rendered, since typeset math is taller than its $...$ source.
+  const lay = () => {
+    const hs = {};
+    wrap.querySelectorAll(".node").forEach((n) => { hs[n.dataset.id] = n.offsetHeight; });
+    for (const r in rowH) delete rowH[r];
+    s.nodes.forEach((n) => { const r = L.rank[n.id]; rowH[r] = Math.max(rowH[r] || H, hs[n.id] || H); });
+    for (let r = top, y = 90; r >= 0; r--) { rowTop[r] = y; y += (rowH[r] || H) + GY; }
+    wrap.querySelectorAll(".node").forEach((n) => { pos[n.dataset.id].y = Y(n.dataset.id); n.style.top = `${pos[n.dataset.id].y}px`; });
+    const tall = rowTop[0] + (rowH[0] || H) + 50, canvas = $("canvas"), svg = $("mapEdges");
+    canvas.style.height = `${tall}px`; svg.setAttribute("height", tall);
+    svg.innerHTML = edgesFor(hs);
+  };
+  lay();
+  typeset($("canvas"), () => { if ($("mapwrap") === wrap) lay(); });
   const keyName = `map/${s.slug}`;
   mapView = mapViews[keyName] || null;
   if (!mapView) {
@@ -2459,6 +2485,8 @@ function caretAt(node, where) {
 const GREEK_ANYWHERE = Object.fromEntries(["rho", "phi", "Phi", "tau", "mu", "nu", "eta"].map((g) => [g, `\\${g}`]));
 // The partial-derivative sign by its name; MathLive's own word for it is "del" (Edison, 11 Dec, typed delta for it).
 GREEK_ANYWHERE.partial = "\\partial";
+// Words for the keypad's symbols that MathLive has no name for (11 Dec: each key shows the word you can type instead).
+Object.assign(GREEK_ANYWHERE, { approx: "\\approx", iint: "\\iint", iiint: "\\iiint", oint: "\\oint" });
 // The field sits in a non-editable wrapper, so the box treats it as one unit.
 // (contenteditable="false" on the field itself stops MathLive taking keys.)
 function makeChip(latex, box = MSG) {
@@ -2475,6 +2503,7 @@ function makeChip(latex, box = MSG) {
   mf.placeholderSymbol = "\u25FB";
   mf.addEventListener("mount", () => {
     mf.inlineShortcuts = { ...mf.inlineShortcuts, ...GREEK_ANYWHERE };   // the getter throws before mount
+    mf.mounted = true;
     const css = document.createElement("style");
     css.textContent = CHIP_WRAP_CSS;
     mf.shadowRoot.append(css);
@@ -2538,7 +2567,7 @@ function insertMath(box) {
   if (!box) { const a = document.activeElement, f = a && a.closest && a.closest(".check-card .mbox"); box = f || MSG; }
   box.focus({ preventScroll: true });
   const before = chipBeside(-1, box), near = before || chipBeside(1, box);
-  if (near) return enterChip(near, before ? "end" : "start");
+  if (near) { enterChip(near, before ? "end" : "start"); return near; }
   const sel = getSelection();
   let range = sel.rangeCount && box.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
   if (!range) { range = document.createRange(); range.selectNodeContents(box); range.collapse(false); }
@@ -2548,6 +2577,7 @@ function insertMath(box) {
   mf.chip.after("\u200b");
   afterInput(box);
   requestAnimationFrame(() => mf.focus());
+  return mf;
 }
 ACTIONS.math = () => insertMath();
 // The composer's + (11 Nov, Edison picked B: one row like the question chat's field, so attach and math share one
@@ -2570,6 +2600,82 @@ function closeMore() {
 }
 ACTIONS["composer-attach"] = () => { closeMore(); ACTIONS.attach(); };
 ACTIONS["composer-math"] = () => { closeMore(); insertMath(); };
+// ---------- math keypad ----------
+// A tray of the symbols that are slow to type (11 Dec, Edison: like Desmos's or Khan Academy's keypad, made Hok's own).
+// Each key shows its symbol; on hover, the word that types it inside a chip rises in under it, so the keypad teaches
+// the shortcuts. A key's entry is [what it shows, what it inserts, the word that types it, its name when there is no word].
+// #? is an empty slot the cursor lands in; #@ takes what sits just before the cursor (x then x² makes x squared).
+const KP_TABS = {
+  Symbols: [
+    ["\\times", "\\times", "times"], ["\\div", "\\div", "divide"], ["\\pm", "\\pm", "+-"], ["\\cdot", "\\cdot", "*"],
+    ["\\le", "\\le", "<="], ["\\ge", "\\ge", ">="], ["\\ne", "\\ne", "!="], ["\\approx", "\\approx", "approx"], ["\\to", "\\to", "->"],
+    ["x^2", "#@^{2}", "^2"], ["x^n", "#@^{#?}", "^"], ["\\sqrt{x}", "\\sqrt{#?}", "sqrt"], ["\\sqrt[3]{x}", "\\sqrt[3]{#?}", "cbrt"],
+    ["\\tfrac{a}{b}", "\\frac{#@}{#?}", "/"], ["|x|", "\\left|#?\\right|", "|"], ["\\infty", "\\infty", "infinity"], ["\\pi", "\\pi", "pi"],
+    ["x^\\circ", "#@^{\\circ}", "deg", "degrees"],
+  ],
+  Calculus: [
+    ["\\int", "\\int_{#?}^{#?}", "int"], ["\\iint", "\\iint_{#?}", "iint"], ["\\iiint", "\\iiint_{#?}", "iiint"], ["\\oint", "\\oint_{#?}", "oint"],
+    ["\\partial", "\\partial", "partial"], ["\\nabla", "\\nabla", "grad"], ["\\sum", "\\sum_{#?}^{#?}", "sum"], ["\\lim", "\\lim_{#?}", "lim"],
+    ["\\tfrac{d}{dx}", "\\frac{d}{d#?}", "", "derivative"], ["\\tfrac{\\partial}{\\partial x}", "\\frac{\\partial}{\\partial #?}", "", "partial derivative"],
+    ["\\ln", "\\ln", "ln"], ["\\log", "\\log_{#?}", "log"], ["e^x", "e^{#?}", "", "e to the power"], ["\\sin", "\\sin", "sin"],
+    ["\\cos", "\\cos", "cos"], ["\\tan", "\\tan", "tan"], ["dA", "\\,dA", "", "d A"], ["dV", "\\,dV", "", "d V"],
+  ],
+  Greek: ["alpha", "beta", "gamma", "delta", "epsilon", "theta", "lambda", "mu", "pi", "rho", "sigma", "tau", "phi", "omega", "Delta", "Sigma", "Phi", "Omega"]
+    .map((g) => [`\\${g}`, `\\${g}`, g]),
+};
+// A subject's own row of keys, by its course code (11 Dec: "each subject gets its own keys" was the idea he liked).
+const KP_SUBJECT = {
+  "MATH 241": [
+    ["\\langle\\,\\rangle", "\\langle #? \\rangle", "", "angle brackets"], ["\\vec{v}", "\\vec{#?}", "", "vector arrow"],
+    ["\\lVert v\\rVert", "\\lVert #? \\rVert", "", "length"], ["\\hat{\\imath}", "\\hat{\\imath}", "", "i hat"], ["\\hat{\\jmath}", "\\hat{\\jmath}", "", "j hat"],
+    ["\\hat{k}", "\\hat{k}", "", "k hat"], ["\\nabla\\cdot", "\\nabla\\cdot #?", "", "divergence"], ["\\nabla\\times", "\\nabla\\times #?", "", "curl"],
+    ["\\vec r_u", "\\vec{r}_{u}", "", "r sub u"], ["dS", "\\,dS", "", "d S"], ["d\\vec r", "\\,d\\vec{r}", "", "d r"],
+    ["r\\,dr\\,d\\theta", "r\\,dr\\,d\\theta", "", "polar area"], ["\\rho^2\\sin\\phi", "\\rho^2\\sin\\phi", "", "spherical factor"],
+    ["d\\rho\\,d\\phi\\,d\\theta", "\\,d\\rho\\,d\\phi\\,d\\theta", "", "d rho d phi d theta"], ["\\tfrac{\\partial(x,y)}{\\partial(u,v)}", "\\frac{\\partial(x,y)}{\\partial(u,v)}", "", "Jacobian"],
+  ],
+};
+const KP = (() => { try { return { open: false, tab: "Symbols", ...JSON.parse(localStorage.getItem("hok-keypad") || "{}") }; } catch { return { open: false, tab: "Symbols" }; } })();
+const kpCode = () => { const s = subj(draftSlug); return s ? (s.title.match(/^[A-Z]{2,5} \d{2,3}/) || [null])[0] : null; };
+function kpKeys() { const code = kpCode(); return KP.tab === code && KP_SUBJECT[code] ? KP_SUBJECT[code] : KP_TABS[KP.tab] || KP_TABS.Symbols; }
+function paintKeypad() {
+  const tray = $("keypad"), btn = $("kpToggle");
+  if (!tray || !btn) return;
+  btn.hidden = !window.MathLive;
+  const open = KP.open && !!window.MathLive;
+  btn.classList.toggle("on", open);
+  btn.setAttribute("aria-pressed", String(open));
+  btn.dataset.tip = `${open ? "Hide" : "Show"} the math keypad  ${keyShift("M")}`;
+  $("composer").classList.toggle("kp-open", open);
+  tray.hidden = !open;
+  if (!open) return;
+  const code = kpCode(), tabs = [...Object.keys(KP_TABS), ...(KP_SUBJECT[code] ? [code] : [])];
+  if (!tabs.includes(KP.tab)) KP.tab = "Symbols";
+  const typeset = (tex) => { try { return katex.renderToString(tex, { throwOnError: false }); } catch { return esc(tex); } };
+  tray.innerHTML = `<div class="kp-tabs" role="tablist">${tabs.map((t) => `<button class="kp-tab${t === KP.tab ? " on" : ""}${t === code ? " subj" : ""}" role="tab" aria-selected="${t === KP.tab}" data-act="kp-tab" data-arg="${esc(t)}">${t === code ? `<i style="${subjVar(subj(draftSlug))}"></i>` : ""}${esc(t)}</button>`).join("")}</div>
+    <div class="kp-grid">${kpKeys().map(([show, , word, name], i) => `<button class="kp-key${show.length > 14 ? " long" : ""}" data-act="kp-key" data-arg="${i}" aria-label="${esc(name || word)}"><span class="g">${typeset(show)}</span>${word ? `<small>${esc(word)}</small>` : ""}</button>`).join("")}</div>`;
+}
+ACTIONS.keypad = () => {
+  if (!window.MathLive) return toast("The math editor didn't load. Type math as LaTeX between $ signs instead.");
+  KP.open = !KP.open;
+  localStorage.setItem("hok-keypad", JSON.stringify(KP));
+  paintKeypad();
+};
+ACTIONS["kp-tab"] = (t) => { KP.tab = t; localStorage.setItem("hok-keypad", JSON.stringify(KP)); paintKeypad(); };
+// Into the chip the cursor is in; with the cursor in words, a new chip opens there first (or the chip beside it).
+ACTIONS["kp-key"] = (i) => {
+  const k = kpKeys()[+i];
+  if (!k) return;
+  const put = (mf) => mf.insert(k[1], { selectionMode: "placeholder", format: "latex" });
+  const a = document.activeElement;
+  if (a && a.tagName === "MATH-FIELD") return put(a);
+  // A new chip takes input once it is mounted and focused; one beside the cursor already is.
+  const mf = insertMath();
+  if (!mf) return;
+  const go = () => requestAnimationFrame(() => { mf.focus(); put(mf); });
+  if (mf.mounted) go(); else mf.addEventListener("mount", go, { once: true });
+};
+// Pressing a key keeps the cursor where it was.
+$("keypad").addEventListener("mousedown", (e) => { if (e.target.closest(".kp-key,.kp-tab")) e.preventDefault(); });
 function afterMsgInput() {
   // A box emptied by deleting keeps a stray <br>; clearing it brings the placeholder back.
   if (!MSG.querySelector("math-field") && !MSG.textContent.replace(/\u200b/g, "").trim()) MSG.textContent = "";
@@ -2631,6 +2737,7 @@ function loadDraft(slug) {
   ATT.push(...(ATT_BY[draftKey(slug)] || []));
   paintAttach();
   setMsg(DRAFTS[draftKey(slug)] || "");
+  paintKeypad();
 }
 window.addEventListener("beforeunload", () => { saveDraft(); unreadToDrafts(); });
 // The thread's end clears the dock however tall the box has grown, and a thread
@@ -3964,6 +4071,7 @@ function openPalette() {
     { label: "Check me", ic: "checkme", run: ACTIONS.check, keys: key("J") },
     { label: "Ask for a hint", ic: "hint", run: ACTIONS.hint },
     { label: "Reply to the selected words", ic: "reply", run: ACTIONS["ask-sel"], keys: key("L"), more: true },
+    { label: KP.open ? "Hide the math keypad" : "Show the math keypad", ic: "keypad", run: () => ACTIONS.keypad(), keys: keyShift("M"), more: true },
     { label: "Take a break", ic: "pause", run: ACTIONS.break, keys: key("B") },
     { label: "End and save the session", ic: "end", run: ACTIONS.end, keys: keyShift("E") },
     { label: "Start a subject", ic: "plus", run: ACTIONS.start, keys: key("N") },
@@ -4776,7 +4884,7 @@ F.onMenu((id) => {
     review: ACTIONS.review, check: ACTIONS.check, hint: ACTIONS.hint, break: ACTIONS.break, end: ACTIONS.end,
     start: ACTIONS.start, restart: ACTIONS.restart, "toggle-side": ACTIONS["toggle-side"], "hide-side": ACTIONS["hide-side"],
     "toggle-panel": () => { if (route.name === "session") ACTIONS["toggle-panel"](); },
-    "toggle-term": ACTIONS["toggle-term"], math: ACTIONS.math, dictate: dictateHere, "ask-sel": ACTIONS["ask-sel"],
+    "toggle-term": ACTIONS["toggle-term"], math: ACTIONS.math, keypad: () => ACTIONS.keypad(), dictate: dictateHere, "ask-sel": ACTIONS["ask-sel"],
     "tab:note": () => { if (route.name !== "session") go("session"); ACTIONS["toggle-note"](); },
   };
   if (map[id]) map[id]();

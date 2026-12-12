@@ -12,6 +12,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <!-- Hok's drawn icons, generated from .claude/skills/hok-design/icons.js, plus x, down, star, and the bolt mark. -->
   <symbol id="i-code" viewBox="0 0 24 24"><path d="M8.5 7.5 4 12l4.5 4.5M15.5 7.5 20 12l-4.5 4.5M13.6 5.5l-3.2 13"/></symbol>
+  <symbol id="i-keypad" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M7.5 9.5h.01M12 9.5h.01M16.5 9.5h.01M7.5 14.5h9"/></symbol>
   <symbol id="i-math" viewBox="0 0 24 24"><path d="M16.5 5.6c-.5-1-1.5-1.6-2.5-1.4-1.2.2-1.8 1.3-1.9 2.5l-.9 10.6c-.1 1.2-.7 2.3-1.9 2.5-1 .2-2-.4-2.5-1.4"/></symbol>
   <symbol id="i-literature" viewBox="0 0 24 24"><path d="M12 6.8C10 5.2 7 4.6 3.8 5v13.6c3.2-.4 6.2.2 8.2 1.8 2-1.6 5-2.2 8.2-1.8V5C17 4.6 14 5.2 12 6.8zM12 6.8v13.6"/></symbol>
   <symbol id="i-circuits" viewBox="0 0 24 24"><path d="M2.5 12h3l1.8-5.5 3.1 11 3.2-11 3.1 11 1.8-5.5h3"/></symbol>
@@ -63,8 +64,10 @@
         <div class="composer" id="composer">
           <div class="ask-quote" id="quote"></div>
           <div class="attach" id="attach"></div>
+          <div class="kp" id="keypad" hidden></div>
           <div class="composer-row">
             <button class="icon-btn more" id="composerMore" data-act="composer-more" aria-label="Attach a file or insert math" aria-haspopup="menu" aria-expanded="false" data-tip="Attach a file or insert math" data-tip-side="up"><svg class="i sm"><use href="#i-plus"/></svg></button>
+            <button class="icon-btn kp-toggle" id="kpToggle" data-act="keypad" aria-label="Math keypad" aria-pressed="false" data-tip-side="up"><svg class="i sm"><use href="#i-keypad"/></svg></button>
             <div class="msg" id="msg" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message to your tutor" data-placeholder="Reply to your tutor, or paste a screenshot" spellcheck="true"></div>
             <button class="icon-btn mic" data-act="dictate" data-arg="msg" aria-label="Dictate" data-tip="Dictate  ⌘D" data-tip-side="up"><svg class="i sm"><use href="#i-mic"/></svg></button>
             <button class="send" id="send" data-act="send" aria-label="Send" disabled><svg class="i sm"><use href="#i-send"/></svg></button>
