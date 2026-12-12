@@ -1446,12 +1446,15 @@ function paintMap() {
   const rowH = {};
   s.nodes.forEach((n) => { pos[n.id] = { x: X(n.id) - W / 2 + 105, y: Y(n.id) }; });
   // Edges are drawn after the nodes are laid out, so each one ends at its node's real height.
+  // A line runs straight up through each row of cards and only bends in the gap between rows (12 Dec, Edison: long
+  // lines curved through the middle of a row and crossed behind its cards).
   const edgesFor = (hs) => L.chains.map(([a, b, chain]) => {
-    const pts = chain.map((v) => [X(v) + 105, Y(v) + (rowH[L.rank[v]] || H) / 2]);
-    pts[0][1] = Y(a);
-    pts[pts.length - 1][1] = Y(b) + (hs[b] || H);
-    let d = `M${pts[0][0]} ${pts[0][1]}`;
-    for (let i = 1; i < pts.length; i++) { const [x1, y1] = pts[i - 1], [x2, y2] = pts[i], m = (y1 + y2) / 2; d += ` C ${x1} ${m}, ${x2} ${m}, ${x2} ${y2}`; }
+    const band = chain.map((v) => { const r = L.rank[v]; return [X(v) + 105, rowTop[r], rowTop[r] + (rowH[r] || H)]; });
+    let d = `M${band[0][0]} ${band[0][1]}`;
+    for (let i = 1; i < band.length; i++) {
+      const [x1, top1] = band[i - 1], [x2, top2, bottom2] = band[i], m = (top1 + bottom2) / 2;
+      d += ` C ${x1} ${m}, ${x2} ${m}, ${x2} ${bottom2} L ${x2} ${i < band.length - 1 ? top2 : Y(b) + (hs[b] || H)}`;
+    }
     return `<path d="${d}"/>`;
   }).join("");
   const widthPx = 120 + Math.max(...Object.values(L.x)) + W, heightPx = 140 + (top + 1) * (H + GY);
@@ -1473,14 +1476,20 @@ function paintMap() {
       <button class="btn sm" data-act="ink" data-tip="${key("↩")}" data-tip-side="up">${s.status === "done" ? "Practice" : "Resume"}</button>
     </div>`)) return;
   const wrap = $("mapwrap");
-  const hs = {};
-  wrap.querySelectorAll(".node").forEach((n) => { hs[n.dataset.id] = n.offsetHeight; });
-  s.nodes.forEach((n) => { const r = L.rank[n.id]; rowH[r] = Math.max(rowH[r] || H, hs[n.id] || H); });
-  for (let r = top, y = 90; r >= 0; r--) { rowTop[r] = y; y += (rowH[r] || H) + GY; }
-  wrap.querySelectorAll(".node").forEach((n) => { pos[n.dataset.id].y = Y(n.dataset.id); n.style.top = `${pos[n.dataset.id].y}px`; });
-  const tall = rowTop[0] + (rowH[0] || H) + 50, canvas = $("canvas"), svg = $("mapEdges");
-  canvas.style.height = `${tall}px`; svg.setAttribute("height", tall);
-  $("mapEdges").innerHTML = edgesFor(hs);
+  // Laid out again once a card's math has rendered, since typeset math is taller than its $...$ source.
+  const lay = () => {
+    const hs = {};
+    wrap.querySelectorAll(".node").forEach((n) => { hs[n.dataset.id] = n.offsetHeight; });
+    for (const r in rowH) delete rowH[r];
+    s.nodes.forEach((n) => { const r = L.rank[n.id]; rowH[r] = Math.max(rowH[r] || H, hs[n.id] || H); });
+    for (let r = top, y = 90; r >= 0; r--) { rowTop[r] = y; y += (rowH[r] || H) + GY; }
+    wrap.querySelectorAll(".node").forEach((n) => { pos[n.dataset.id].y = Y(n.dataset.id); n.style.top = `${pos[n.dataset.id].y}px`; });
+    const tall = rowTop[0] + (rowH[0] || H) + 50, canvas = $("canvas"), svg = $("mapEdges");
+    canvas.style.height = `${tall}px`; svg.setAttribute("height", tall);
+    svg.innerHTML = edgesFor(hs);
+  };
+  lay();
+  typeset($("canvas"), () => { if ($("mapwrap") === wrap) lay(); });
   const keyName = `map/${s.slug}`;
   mapView = mapViews[keyName] || null;
   if (!mapView) {
