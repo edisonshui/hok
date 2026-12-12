@@ -462,6 +462,13 @@ ipcMain.handle("image:save", (_e, bytes, type) => {
   fs.writeFileSync(file, Buffer.from(bytes));
   return file;
 });
+// A picture of part of the window, for Reply on a figure (renderer: ask-fig). The rect comes in page pixels, which
+// the window's zoom turns into window points.
+ipcMain.handle("page:capture", async (e, rect) => {
+  const z = e.sender.getZoomFactor(), n = (v) => Math.round(Number(v) * z);
+  const r = { x: n(rect.x), y: n(rect.y), width: Math.max(1, n(rect.width)), height: Math.max(1, n(rect.height)) };
+  return (await e.sender.capturePage(r)).toPNG();
+});
 // A dropped PDF, Word file or deck (lib/documents.js): the window gets a PDF to draw as page pictures, or, with no
 // LibreOffice for a Word file or deck, its text and the pictures inside it.
 const DOCS = documents({ temp: path.join(app.getPath("temp"), "hok-docs"), profile: path.join(app.getPath("userData"), "libreoffice-profile") });
