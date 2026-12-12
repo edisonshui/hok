@@ -16,6 +16,7 @@ The SessionStart hook prints the date, a *Show the learner* block (the recommend
 - **Tutoring replies are for the learner.** During a `/learn-*` session, the global rule to name the skills and workflows followed in a final report does not apply, and no reply names a node id, status, file, script, or checker (`tutor.md`, *Reply shape*). A *Skills I followed* paragraph reached a tutoring reply on 2026-10-25.
 - **Learning state lives only in `learn/subjects/<subject>/` files.** The transcript and Claude Code's auto memory are not state. If it is not written in the record, it did not happen.
 - **Write as you go.** Each taught node goes into the session note before the next node starts.
+- **Write the learner's reply once per turn, after the turn's file writes.** The learner gets every message you post, so a verdict posted before logging the evidence and restated after reads as a repeat. A Green's Theorem test on 17 Nov caught this in 74 of 84 Codex tutor turns.
 - **`learn/system/` is read-only during a lesson.** Propose changes in chat; Edison edits.
 - **`learn/me/preferences.md`:** append to *Observed* only, with evidence. Never edit *Stated*.
 - **Reliability rules in `tutor.md` are non-negotiable.** Verify before the learner builds on a claim.

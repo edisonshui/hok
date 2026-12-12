@@ -30,8 +30,10 @@ Do not teach, quiz, or plan until a subject is chosen.
 - Follow the reliability rules in `tutor.md`. Verify uncertain claims before the learner builds on them.
 - Log a mixed retrieval check before opening a fourth consecutive new node. If skipped, record the reason under *Retrieval checks*; never leave that section empty.
 - Each node entry needs a `**Diagram.**` line with its diagram or a sentence explaining why none helps.
-- Never claim a write that did not happen. `$learn-end` re-reads the files it was meant to update and reports their actual state.
-- The five learning skills under `.agents/skills/` describe file mechanics. Read `learn/system/records.md` before writing any learning record.
+- Never claim a write that did not happen. `$learn-end` re-reads the files it was meant to update and reports their actual state. If a write was skipped or a permission prompt was declined, say so.
+- The seven `$learn-*` skills under `.agents/skills/` describe file mechanics: `$learn-start`, `$learn-resume`, `$learn-check`, `$learn-practice`, `$learn-end`, `$learn-review`, `$learn-close`. `$learn-close <slug>` closes out a subject the learner is finished with: it finalizes any session note left open, the way `$learn-resume` step 3 does, and sets `status: done` without `goal_met`. It opens no new session. A review is the only one that is not a session of a single subject: it writes evidence into several `record.md` files and its narrative into `learn/reviews/`, and it changes no subject's `sessions:` or `last_session`. Practice is a session of one subject that logs evidence and moves no node status (`learn/system/practice.md`). Read `learn/system/records.md` before writing any learning record.
+- An explanation exists only if it is reply text. Reasoning summaries are not a channel the learner reads: write every explanation, answer, and hint as reply text (2026-10-08, 2026-10-13, and 2026-10-25, a grading explanation and a list of success criteria lived only in thinking).
+- Do not guess the active model or reasoning effort. Report them only from what Codex shows.
 
 ## Files and generated views
 
@@ -42,6 +44,8 @@ Claude Code writes each subject's `log.md`. Codex writes `codex-log.md` through 
 The Codex hook keeps its runtime state under `learn/.codex-runtime/`. `$learn-end` reads the clock with `python3 .codex/hooks/learning.py clock --subject <slug>`. If hooks are unavailable or not trusted, report `unknown` for the minute fields and continue maintaining the learning records.
 
 Obsidian renders mermaid, LaTeX, and embedded SVG figures. Follow `learn/system/diagrams.md` and use full-root wikilinks such as `[[learn/subjects/personal-oop/record|OOP record]]`.
+
+Code exercises go in fenced blocks (`java`, `python`, `cpp`). In Reading view each gets a *Run* button that opens it in the *Code runner* pane, where the learner edits, runs, and presses *Send to tutor*. The hook hands the code and its output to you with the learner's next message, marked as sent from the Code runner. Grade that, not a retyped copy, and ask the learner to send it rather than paste code into the chat.
 
 For probes, put any code, data, or diagram inside the question itself. If a picker cannot display a long snippet, show it in chat, confirm Edison can see it, then ask. If he cannot see something, resend it before grading.
 
