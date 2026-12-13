@@ -2624,6 +2624,35 @@ const GREEK_ANYWHERE = Object.fromEntries(["rho", "phi", "Phi", "tau", "mu", "nu
 GREEK_ANYWHERE.partial = "\\partial";
 // Words for the keypad's symbols that MathLive has no name for (11 Dec: each key shows the word you can type instead).
 Object.assign(GREEK_ANYWHERE, { approx: "\\approx", iint: "\\iint", iiint: "\\iiint", oint: "\\oint" });
+// The bar you evaluate an antiderivative at, F(t)|₀¹ (13 Dec, Edison: "write the | thing and then the bounds on the
+// right of it", which he couldn't type). | opens an absolute value pair, so _ or ^ typed straight into an empty pair
+// turns it into the bar with both limits, the cursor in the one you typed. An absolute value never has a limit inside.
+function evalBar(mf, key) {
+  const p = mf.position;
+  if (p < 1 || mf.getValue(p, p + 1, "latex") !== "\\left|\\right|" || mf.getValue(p - 1, p, "latex") !== "") return false;
+  mf.selection = { ranges: [[p - 1, p + 1]] };
+  mf.insert("\\Big|_{#?}^{#?}", { selectionMode: "placeholder", format: "latex" });
+  if (key === "^") mf.executeCommand("moveToNextPlaceholder");
+  return true;
+}
+// A vector typed the way he writes it, <x, y, z>, becomes angle brackets ⟨x, y, z⟩ as the > goes in (13 Dec: he typed
+// <3t,4t> and <0,0,-1> as less-than and greater-than signs, and didn't know how to type the tutor's brackets). Only a
+// pair with a comma inside and no other comparison, and not right after a plain letter or number, so x<1, y>2 stays.
+function angleVector(mf) {
+  const p = mf.position, left = mf.getValue(0, p, "latex"), at = left.lastIndexOf("<");
+  if (at < 0) return false;
+  const inner = left.slice(at + 1), before = left.slice(0, at).trimEnd();
+  let depth = 0, comma = false;
+  for (const c of inner) { if (c === "{") depth++; else if (c === "}") depth--; else if (c === "," && !depth) comma = true; }
+  if (!comma || depth || /[=<>]|\\[lg]eq?(?![A-Za-z])|\\ne(?![A-Za-z])/.test(inner)) return false;
+  if (!/\\[A-Za-z]+$/.test(before) && /[A-Za-z0-9]$/.test(before) && !/[\^_][A-Za-z0-9]$/.test(before)) return false;
+  let i = p - 1;
+  while (i >= 0 && mf.getValue(i, p, "latex") !== left.slice(at)) i--;
+  if (i < 0) return false;
+  mf.selection = { ranges: [[i, p]] };
+  mf.insert(`\\langle ${inner}\\rangle`, { selectionMode: "after", format: "latex" });
+  return true;
+}
 // The field sits in a non-editable wrapper, so the box treats it as one unit.
 // (contenteditable="false" on the field itself stops MathLive taking keys.)
 function makeChip(latex, box = MSG) {
@@ -2763,7 +2792,7 @@ const KP_TABS = {
 // A subject's own row of keys, by its course code (11 Dec: "each subject gets its own keys" was the idea he liked).
 const KP_SUBJECT = {
   "MATH 241": [
-    ["\\langle\\,\\rangle", "\\langle #? \\rangle", "", "angle brackets"], ["\\vec{v}", "\\vec{#?}", "", "vector arrow"],
+    ["\\langle\\,\\rangle", "\\langle #? \\rangle", "<x,y>", "angle brackets"], ["F\\Big|_a^b", "\\Big|_{#?}^{#?}", "|_", "evaluate from a to b"], ["\\vec{v}", "\\vec{#?}", "", "vector arrow"],
     ["\\lVert v\\rVert", "\\lVert #? \\rVert", "", "length"], ["\\hat{\\imath}", "\\hat{\\imath}", "", "i hat"], ["\\hat{\\jmath}", "\\hat{\\jmath}", "", "j hat"],
     ["\\hat{k}", "\\hat{k}", "", "k hat"], ["\\nabla\\cdot", "\\nabla\\cdot #?", "", "divergence"], ["\\nabla\\times", "\\nabla\\times #?", "", "curl"],
     ["\\vec r_u", "\\vec{r}_{u}", "", "r sub u"], ["dS", "\\,dS", "", "d S"], ["d\\vec r", "\\,d\\vec{r}", "", "d r"],
@@ -2906,6 +2935,8 @@ function chipKeys(e, box) {
     else if (e.key === "Enter" && !e.shiftKey && !composing(e) && box === MSG) { e.preventDefault(); e.stopPropagation(); ACTIONS.send(); }
     else if ((e.key === "Backspace" || e.key === "Delete") && !e.metaKey && !e.altKey && !chip.value.trim()) { e.preventDefault(); e.stopPropagation(); dropChip(chip); }
     else if (e.key === "Backspace" && !e.metaKey && !e.altKey && chip.position === 0 && chip.selectionIsCollapsed) { e.preventDefault(); e.stopPropagation(); leaveChip(chip, "before"); }
+    else if ((e.key === "_" || e.key === "^") && !e.metaKey && !e.ctrlKey && chip.selectionIsCollapsed && evalBar(chip, e.key)) { e.preventDefault(); e.stopPropagation(); }
+    else if (e.key === ">" && !e.metaKey && !e.ctrlKey && chip.selectionIsCollapsed && angleVector(chip)) { e.preventDefault(); e.stopPropagation(); }
     return true;
   }
   // Into a chip from the words beside it: the arrow toward it, or Backspace and Delete,
