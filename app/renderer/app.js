@@ -4306,7 +4306,7 @@ async function openSettings() {
       <input id="nameIn" class="field" value="${esc(firstName())}" placeholder="Your first name" aria-label="Your first name"></div>
     <div class="sec"><div class="t-sec">Tutor</div>
       <div class="cap" style="margin-top:2px">The command this app runs in your vault. It uses your own sign-in.</div>
-      <div class="seg" style="margin-top:8px" role="radiogroup">${[["claude", "Claude"], ["codex", "ChatGPT"]].map(([v, l]) => `<button class="${cfg.host === v ? "on" : ""}" role="radio" aria-checked="${cfg.host === v}" data-act="set-host" data-arg="${v}">${l}</button>`).join("")}</div>${modelRow()}${instructionsRow()}</div>
+      <div class="seg" style="margin-top:8px" role="radiogroup">${[["claude", "Claude"], ["codex", "ChatGPT"]].map(([v, l]) => `<button class="${cfg.host === v ? "on" : ""}" role="radio" aria-checked="${cfg.host === v}" data-act="set-host" data-arg="${v}">${l}</button>`).join("")}</div>${modelRow()}${instructionsRow()}${chromeRow()}</div>
     <div class="sec"><div class="t-sec">Rewards ${S && S.rewards_on ? "on" : "off"}</div>
       <div class="cap" style="margin-top:2px">Badges and the review streak. Ask the tutor to turn them ${S && S.rewards_on ? "off" : "on"}; it is the <span class="mono">rewards:</span> line in learn/me/preferences.md.</div></div>
     <div class="sec"><div style="display:flex;align-items:center;gap:12px"><div style="min-width:0;flex:1"><div class="t-sec">Vault folder</div><div class="cap mono selectable" style="margin-top:2px;word-break:break-all">${esc(cfg.vault || "None")}</div></div><button class="btn neutral" style="flex:none" data-act="choose-vault" data-tip="${key("O")}">Change…</button></div></div>
@@ -4454,7 +4454,7 @@ function modelRow() {
   return `<div class="t-sec" style="margin-top:14px">Model</div>
       <div class="seg" style="margin-top:8px" role="radiogroup" aria-label="Model">${list.map(({ id }) => `<button class="${v === id ? "on" : ""}" role="radio" aria-checked="${v === id}" data-act="set-model" data-arg="${id}">${m.lines[id][0]}</button>`).join("")}</div>
       <div class="cap" id="modelInfo" style="margin-top:8px;color:var(--color-ink-2);text-wrap:pretty">${esc(line)}</div>${cfg.host === "codex" ? `
-      <div class="cap" style="margin-top:4px">Changes start with your next session.</div>` : ""}`;   // Claude Code: said once, under Instructions
+      <div class="cap" style="margin-top:4px">Changes start with your next session.</div>` : ""}`;   // Claude Code: said once, under Chrome
 }
 // Settings > Tutor > Instructions (28 Nov): the short built-in instructions Edison picked in a blind test, or Claude Code's
 // own, one switch away until a week of real lessons says which to keep. Claude Code only; Codex keeps its own.
@@ -4467,9 +4467,27 @@ function instructionsRow() {
   const v = cfg.instructions === "full" ? "full" : "short";
   return `<div class="t-sec" style="margin-top:14px">Instructions</div>
       <div class="seg" style="margin-top:8px" role="radiogroup" aria-label="Instructions">${[["short", "Short"], ["full", "Claude Code's own"]].map(([id, l]) => `<button class="${v === id ? "on" : ""}" role="radio" aria-checked="${v === id}" data-act="set-instructions" data-arg="${id}">${l}</button>`).join("")}</div>
-      <div class="cap" id="instrInfo" style="margin-top:8px;color:var(--color-ink-2);text-wrap:pretty">${esc(INSTR_LINES[v])}</div>
-      <div class="cap" style="margin-top:4px">Changes start with your next session.</div>`;
+      <div class="cap" id="instrInfo" style="margin-top:8px;color:var(--color-ink-2);text-wrap:pretty">${esc(INSTR_LINES[v])}</div>`;
 }
+// Settings > Tutor > Chrome (12 Dec): off unless the learner turns it on, since it reads pages in their own Chrome
+// and adds to every call. Claude Code only (main.js, chromeArgs).
+const CHROME_LINES = {
+  off: "The tutor doesn't open web pages.",
+  on: "The tutor can read pages in your Chrome: any page you name, or one it opens to check a fact, saying which first. It never signs in or submits, and closes its tabs. Needs Chrome open with the Claude extension.",
+};
+function chromeRow() {
+  if (cfg.host === "codex") return "";
+  const v = cfg.chrome ? "on" : "off";
+  return `<div class="t-sec" style="margin-top:14px">Chrome</div>
+      <div class="seg" style="margin-top:8px" role="radiogroup" aria-label="Chrome">${[["off", "Off"], ["on", "Can read pages"]].map(([id, l]) => `<button class="${v === id ? "on" : ""}" role="radio" aria-checked="${v === id}" data-act="set-chrome" data-arg="${id}">${l}</button>`).join("")}</div>
+      <div class="cap" id="chromeInfo" style="margin-top:8px;color:var(--color-ink-2);text-wrap:pretty">${esc(CHROME_LINES[v])}</div>
+      <div class="cap" style="margin-top:4px">Changes start with your next session.</div>`;   // said once, for Instructions and Chrome
+}
+ACTIONS["set-chrome"] = async (v) => {
+  await setCfg({ chrome: v === "on" });
+  document.querySelectorAll('#scrim [data-act="set-chrome"]').forEach((b) => { const on = b.dataset.arg === v; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+  if ($("chromeInfo")) $("chromeInfo").textContent = CHROME_LINES[v];
+};
 ACTIONS["set-instructions"] = async (v) => {
   await setCfg({ instructions: v });
   document.querySelectorAll('#scrim [data-act="set-instructions"]').forEach((b) => { const on = b.dataset.arg === v; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
