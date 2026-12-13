@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld("hok", {
   chooseFile: () => ipcRenderer.invoke("file:choose"),
   closeOut: (slug) => ipcRenderer.invoke("tutor:close", slug || ""),
   saveImage: (bytes, type) => ipcRenderer.invoke("image:save", bytes, type),
+  capture: (rect) => ipcRenderer.invoke("page:capture", rect),
   prepareDoc: (bytes, name) => ipcRenderer.invoke("doc:prepare", bytes, name),
   state: () => ipcRenderer.invoke("state:get"),
   session: (slug) => ipcRenderer.invoke("session:get", slug),

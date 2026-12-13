@@ -216,11 +216,46 @@ function claudeScreenArgs() {
   try { if (!fs.existsSync(file)) fs.writeFileSync(file, JSON.stringify({ tui: "default" }) + "\n"); } catch { return []; }
   return ["--settings", quote(file)];
 }
+// Settings > Tutor > Chrome (12 Dec): on, the tutor can read pages in the learner's own Chrome through the Claude in
+// Chrome extension, under the rule below, which Hok adds to the tutor's instructions so it holds in any vault. Edison
+// tried it on 12 Dec: the tutor opened Khan Academy's Green's theorem article in a new tab, quoted it, closed the tab,
+// and Chrome never came to the front. Off says --no-chrome, so a Claude set to use Chrome everywhere leaves lessons
+// alone. Each flag goes only to a Claude that lists it, since an older one would refuse to start. Claude Code only.
+const CHROME_RULE = `# Chrome
+
+You can read web pages in the learner's own Chrome, with the Claude in Chrome tools.
+
+- Open any page the learner names.
+- On your own, open a page only to check a fact you are unsure of, or to read a source the lesson points to. Say which page in one line first.
+- Read only. Never sign in, submit, post, buy, or click anything that changes something. Follow links only as far as the task needs.
+- Work in a new tab, and close the tabs you opened before you finish.
+- Quote what the page says, with its link, and keep teaching here. Don't send the learner off to the page.
+`;
+let claudeHelp = null;
+function claudeLists(flag) {
+  const tutor = tools.tutor || "claude";
+  if (!claudeHelp || claudeHelp.tutor !== tutor) {
+    let help = "";
+    try { help = execFileSync(tutor, ["--help"], { env: tutorEnv(), timeout: 5000, encoding: "utf8", shell: isWin && /\.(cmd|bat)$/i.test(tutor), windowsHide: true }); } catch { /* no claude, or it failed: leave the flags off */ }
+    claudeHelp = { tutor, help };
+  }
+  return new RegExp(`(^|\\s)${flag}(\\s|$)`, "m").test(claudeHelp.help);
+}
+function chromeArgs() {
+  if (config.host === "codex") return [];
+  if (!config.chrome) return claudeLists("--no-chrome") ? ["--no-chrome"] : [];
+  if (!claudeLists("--chrome")) return [];
+  const file = path.join(app.getPath("userData"), "tutor-chrome.md");
+  try {
+    if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") !== CHROME_RULE) fs.writeFileSync(file, CHROME_RULE);
+  } catch { return []; }   // no rule, no Chrome
+  return ["--chrome", "--append-system-prompt-file", quote(file)];
+}
 const leanArgs = () => (config.host === "codex" ? ["-c", "features.apps=false", ...codexHookArgs()] : ["--strict-mcp-config", ...claudeScreenArgs()]);
 function startTerminal({ cols, rows, prompt }) {
   if (term) return { running: true };
   if (!pty) pty = require("node-pty");
-  const command = [config.host, ...modelArgs(), ...leanArgs(), ...instructionArgs(), ...modArgs(), ...(prompt ? [quote(prompt)] : [])].join(" ");
+  const command = [config.host, ...modelArgs(), ...leanArgs(), ...chromeArgs(), ...instructionArgs(), ...modArgs(), ...(prompt ? [quote(prompt)] : [])].join(" ");
   const run = tutorCommand(command);
   term = pty.spawn(run.file, run.verbatim ? run.args.join(" ") : run.args, {   // node-pty passes a string to Windows as it is
     name: "xterm-256color",
@@ -461,6 +496,13 @@ ipcMain.handle("image:save", (_e, bytes, type) => {
   const file = path.join(dir, `${Date.now()}-${++imageCount}.${ext}`);
   fs.writeFileSync(file, Buffer.from(bytes));
   return file;
+});
+// A picture of part of the window, for Reply on a figure (renderer: ask-fig). The rect comes in page pixels, which
+// the window's zoom turns into window points.
+ipcMain.handle("page:capture", async (e, rect) => {
+  const z = e.sender.getZoomFactor(), n = (v) => Math.round(Number(v) * z);
+  const r = { x: n(rect.x), y: n(rect.y), width: Math.max(1, n(rect.width)), height: Math.max(1, n(rect.height)) };
+  return (await e.sender.capturePage(r)).toPNG();
 });
 // A dropped PDF, Word file or deck (lib/documents.js): the window gets a PDF to draw as page pictures, or, with no
 // LibreOffice for a Word file or deck, its text and the pictures inside it.

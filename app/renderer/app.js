@@ -2382,7 +2382,13 @@ function paintQuote() {
   if (n) typeset(el);
 }
 // No index removes the last quote (Esc); the × on a quote removes that one.
-ACTIONS.unquote = (i) => { QUOTE.list.splice(i == null || i === "" ? -1 : +i, 1); paintQuote(); saveDraftSoon(); paintSend(); focusMsg(); };
+// A figure's quote and its picture go together (see FIG): removing either removes both.
+ACTIONS.unquote = (i) => {
+  const [gone] = QUOTE.list.splice(i == null || i === "" ? -1 : +i, 1);
+  const pic = ATT.findIndex((a) => a.quote && a.quote === gone);
+  if (pic >= 0) { ATT.splice(pic, 1); paintAttach(); }
+  paintQuote(); saveDraftSoon(); paintSend(); focusMsg();
+};
 // The last words the button was offered for, so ⌘K's "Reply to the selected words" still has them after the
 // palette's search box takes the selection away.
 const ASK = { el: null, last: "", at: 0 };
@@ -2429,6 +2435,137 @@ $("threadScroll").addEventListener("mouseup", () => setTimeout(placeAsk, 0));
 document.addEventListener("keyup", (e) => { if (e.shiftKey && route.name === "session") placeAsk(); });
 document.addEventListener("selectionchange", () => { if (ASK.el && ASK.el.classList.contains("on") && !selectedQuote()) hideAsk(); });
 $("threadScroll").addEventListener("scroll", () => { if (ASK.el && (ASK.el.classList.contains("on") || ASK.at)) requestAnimationFrame(() => { if (selectedQuote()) placeAsk(); }); }, { passive: true });
+// ---------- asking about a figure ----------
+// Hover a figure or diagram in a tutor reply and Reply shows on its corner. Drag across it and a box marks one part,
+// with Reply under the box (12 Dec, Edison: "you should be able to highlight the specific part of the figure you want
+// to discuss. Or hover could work too maybe"). Reply pins a quote naming the figure above the message box and attaches
+// a picture of the figure as you see it, your box drawn on it, so the tutor sees which part you mean. The picture is
+// the whole figure, not a crop, because a crop cuts off the labels that say what the part is.
+const FIG = { btn: null, frame: null, box: null, el: null, part: null, drag: null };
+const figureOf = (t) => { const f = t && t.closest && t.closest(".tutor img.figure, .tutor .mermaid[data-done]"); return f && $("thread").contains(f) ? f : null; };
+const figShape = (f) => (f.tagName === "IMG" ? f : f.querySelector("svg") || f);
+function figName(f) {
+  if (f.tagName !== "IMG") return "Diagram";
+  const file = decodeURIComponent(f.getAttribute("src").split("/").pop()).replace(/\.svg$/i, "");
+  const slug = route.slug || "";
+  return `Figure: ${(slug && file.startsWith(`${slug}-`) ? file.slice(slug.length + 1) : file).replace(/[-_]+/g, " ")}`;
+}
+function figEls() {
+  if (!FIG.btn) {
+    FIG.btn = document.createElement("button");
+    FIG.btn.className = "ask-sel fig-ask"; FIG.btn.dataset.act = "ask-fig"; FIG.btn.dataset.tipSide = "up";
+    FIG.btn.innerHTML = `${icon("reply", "sm")}Reply`;
+    FIG.btn.addEventListener("mousedown", (e) => e.preventDefault());
+    FIG.btn.addEventListener("mouseleave", (e) => { if (!FIG.part && !figureOf(e.relatedTarget)) hideFig(); });
+    FIG.frame = document.createElement("div");
+    FIG.frame.className = "fig-frame";
+    FIG.box = document.createElement("div");
+    FIG.box.className = "fig-box";
+    FIG.frame.append(FIG.box);
+    document.body.append(FIG.frame, FIG.btn);
+  }
+  return FIG;
+}
+function hideFig() { if (FIG.btn) { FIG.btn.classList.remove("on"); FIG.frame.classList.remove("on"); } }
+function clearFig() { FIG.part = null; FIG.drag = null; FIG.el = null; hideFig(); }
+function placeFig() {
+  const f = FIG.el;
+  if (!f || !f.isConnected || route.name !== "session") return clearFig();
+  const { btn, box, frame } = figEls();
+  const r = figShape(f).getBoundingClientRect(), view = $("threadScroll").getBoundingClientRect();
+  const w = btn.offsetWidth || 80, h = btn.offsetHeight || 28;
+  let x, y;
+  if (FIG.part) {
+    const p = FIG.part, L = r.left + p.x * r.width, T = r.top + p.y * r.height, W = p.w * r.width, H = p.h * r.height;
+    // The rest of the figure dims, the way a screenshot marquee does, so the part reads in any figure's colors.
+    Object.assign(frame.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    Object.assign(box.style, { left: `${L - r.left}px`, top: `${T - r.top}px`, width: `${W}px`, height: `${H}px` });
+    frame.classList.add("on");
+    if (FIG.drag) return btn.classList.remove("on");   // Reply waits until the box is drawn
+    btn.dataset.tip = "Reply about the part you boxed  Esc to clear";
+    x = L + W - w; y = T + H + 8;
+    if (y + h > view.bottom - 4) y = T - h - 8;
+  } else {
+    frame.classList.remove("on");
+    btn.dataset.tip = "Reply about this figure, or drag across one part of it";
+    x = r.right - w - 8; y = Math.max(r.top, view.top) + 8;
+  }
+  if (r.bottom < view.top || r.top > view.bottom || y < view.top || y + h > view.bottom) return btn.classList.remove("on");
+  x = Math.max(view.left + 8, Math.min(x, view.right - w - 8));
+  Object.assign(btn.style, { left: `${Math.round(x)}px`, top: `${Math.round(y)}px` });
+  btn.classList.add("on");
+}
+$("thread").addEventListener("mouseover", (e) => {
+  if (FIG.drag || FIG.part) return;
+  const f = figureOf(e.target);
+  if (f) { FIG.el = f; placeFig(); }
+});
+$("thread").addEventListener("mouseout", (e) => {
+  if (FIG.part || FIG.drag || !figureOf(e.target)) return;
+  const to = e.relatedTarget;
+  if (figureOf(to) !== FIG.el && !(FIG.btn && FIG.btn.contains(to))) hideFig();
+});
+$("thread").addEventListener("mousedown", (e) => {
+  const f = e.button === 0 && figureOf(e.target);
+  if (!f) return;
+  e.preventDefault();   // no image drag, no text selection: the drag draws a box
+  const r = figShape(f).getBoundingClientRect();
+  FIG.el = f; FIG.part = null; FIG.drag = { x0: e.clientX, y0: e.clientY, r };
+  getSelection().removeAllRanges(); hideAsk();
+});
+document.addEventListener("mousedown", (e) => {
+  if (FIG.part && !figureOf(e.target) && !(FIG.btn && FIG.btn.contains(e.target))) clearFig();
+});
+document.addEventListener("mousemove", (e) => {
+  const d = FIG.drag;
+  if (!d) return;
+  const { r } = d, cx = (v) => Math.max(0, Math.min(1, v));
+  const a = cx((Math.min(d.x0, e.clientX) - r.left) / r.width), b = cx((Math.max(d.x0, e.clientX) - r.left) / r.width);
+  const c = cx((Math.min(d.y0, e.clientY) - r.top) / r.height), g = cx((Math.max(d.y0, e.clientY) - r.top) / r.height);
+  // A few pixels of wobble is a click, not a box.
+  FIG.part = (b - a) * r.width >= 8 && (g - c) * r.height >= 8 ? { x: a, y: c, w: b - a, h: g - c } : null;
+  placeFig();
+});
+document.addEventListener("mouseup", () => {
+  if (!FIG.drag) return;
+  FIG.drag = null;
+  placeFig();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && FIG.part) { e.preventDefault(); e.stopPropagation(); FIG.part = null; placeFig(); } }, true);
+$("threadScroll").addEventListener("scroll", () => { if (FIG.el && (FIG.part || (FIG.btn && FIG.btn.classList.contains("on")))) requestAnimationFrame(placeFig); }, { passive: true });
+// The figure as a picture on a solid page: a glass window's pixels can be see-through, and a see-through picture
+// can reach the tutor as black lines on black.
+async function solidPng(bytes) {
+  const pic = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+  const c = document.createElement("canvas");
+  c.width = pic.width; c.height = pic.height;
+  const g = c.getContext("2d");
+  g.fillStyle = document.documentElement.dataset.theme === "night" ? "#1e1e1f" : "#ffffff";
+  g.fillRect(0, 0, c.width, c.height); g.drawImage(pic, 0, 0);
+  const blob = await new Promise((r) => c.toBlob(r, "image/png"));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+ACTIONS["ask-fig"] = async () => {
+  const f = FIG.el;
+  if (!f || !f.isConnected) return clearFig();
+  const text = `${figName(f)}${FIG.part ? ", the part I boxed" : ""}`;
+  FIG.btn.classList.remove("on");   // out of the picture; the box stays in it
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const r = figShape(f).getBoundingClientRect(), view = $("threadScroll").getBoundingClientRect();
+  const x = Math.max(r.left, view.left), y = Math.max(r.top, view.top);
+  const rect = { x, y, width: Math.min(r.right, view.right) - x, height: Math.min(r.bottom, view.bottom) - y };
+  let bytes = null;
+  try { if (rect.width > 4 && rect.height > 4) bytes = await solidPng(await F.capture(rect)); } catch { bytes = null; }
+  clearFig();
+  if (!bytes) return toast("Couldn't take a picture of that figure. Scroll it into view and try again.");
+  if (route.name !== "session") go("session");
+  ATT.push({ url: URL.createObjectURL(new Blob([bytes], { type: "image/png" })), bytes, type: "image/png", quote: text });
+  QUOTE.list.push(text);
+  if (QUOTE.list.length > QUOTES_MAX) QUOTE.list.shift();
+  paintAttach(); paintQuote();
+  MSG.focus({ preventScroll: true }); caretAt(MSG, "end");
+  saveDraftSoon(); paintSend();
+};
 // A quoted part of a tutor reply rides above the box and goes first in the message, as a Markdown quote (see QUOTE).
 function msgValue() { const body = boxValue(MSG); return QUOTE.list.length ? `${QUOTE.list.map(quoteLines).join("\n\n")}\n\n${body}` : body; }
 function boxValue(box) {
@@ -2487,6 +2624,35 @@ const GREEK_ANYWHERE = Object.fromEntries(["rho", "phi", "Phi", "tau", "mu", "nu
 GREEK_ANYWHERE.partial = "\\partial";
 // Words for the keypad's symbols that MathLive has no name for (11 Dec: each key shows the word you can type instead).
 Object.assign(GREEK_ANYWHERE, { approx: "\\approx", iint: "\\iint", iiint: "\\iiint", oint: "\\oint" });
+// The bar you evaluate an antiderivative at, F(t)|₀¹ (13 Dec, Edison: "write the | thing and then the bounds on the
+// right of it", which he couldn't type). | opens an absolute value pair, so _ or ^ typed straight into an empty pair
+// turns it into the bar with both limits, the cursor in the one you typed. An absolute value never has a limit inside.
+function evalBar(mf, key) {
+  const p = mf.position;
+  if (p < 1 || mf.getValue(p, p + 1, "latex") !== "\\left|\\right|" || mf.getValue(p - 1, p, "latex") !== "") return false;
+  mf.selection = { ranges: [[p - 1, p + 1]] };
+  mf.insert("\\Big|_{#?}^{#?}", { selectionMode: "placeholder", format: "latex" });
+  if (key === "^") mf.executeCommand("moveToNextPlaceholder");
+  return true;
+}
+// A vector typed the way he writes it, <x, y, z>, becomes angle brackets ⟨x, y, z⟩ as the > goes in (13 Dec: he typed
+// <3t,4t> and <0,0,-1> as less-than and greater-than signs, and didn't know how to type the tutor's brackets). Only a
+// pair with a comma inside and no other comparison, and not right after a plain letter or number, so x<1, y>2 stays.
+function angleVector(mf) {
+  const p = mf.position, left = mf.getValue(0, p, "latex"), at = left.lastIndexOf("<");
+  if (at < 0) return false;
+  const inner = left.slice(at + 1), before = left.slice(0, at).trimEnd();
+  let depth = 0, comma = false;
+  for (const c of inner) { if (c === "{") depth++; else if (c === "}") depth--; else if (c === "," && !depth) comma = true; }
+  if (!comma || depth || /[=<>]|\\[lg]eq?(?![A-Za-z])|\\ne(?![A-Za-z])/.test(inner)) return false;
+  if (!/\\[A-Za-z]+$/.test(before) && /[A-Za-z0-9]$/.test(before) && !/[\^_][A-Za-z0-9]$/.test(before)) return false;
+  let i = p - 1;
+  while (i >= 0 && mf.getValue(i, p, "latex") !== left.slice(at)) i--;
+  if (i < 0) return false;
+  mf.selection = { ranges: [[i, p]] };
+  mf.insert(`\\langle ${inner}\\rangle`, { selectionMode: "after", format: "latex" });
+  return true;
+}
 // The field sits in a non-editable wrapper, so the box treats it as one unit.
 // (contenteditable="false" on the field itself stops MathLive taking keys.)
 function makeChip(latex, box = MSG) {
@@ -2626,7 +2792,7 @@ const KP_TABS = {
 // A subject's own row of keys, by its course code (11 Dec: "each subject gets its own keys" was the idea he liked).
 const KP_SUBJECT = {
   "MATH 241": [
-    ["\\langle\\,\\rangle", "\\langle #? \\rangle", "", "angle brackets"], ["\\vec{v}", "\\vec{#?}", "", "vector arrow"],
+    ["\\langle\\,\\rangle", "\\langle #? \\rangle", "<x,y>", "angle brackets"], ["F\\Big|_a^b", "\\Big|_{#?}^{#?}", "|_", "evaluate from a to b"], ["\\vec{v}", "\\vec{#?}", "", "vector arrow"],
     ["\\lVert v\\rVert", "\\lVert #? \\rVert", "", "length"], ["\\hat{\\imath}", "\\hat{\\imath}", "", "i hat"], ["\\hat{\\jmath}", "\\hat{\\jmath}", "", "j hat"],
     ["\\hat{k}", "\\hat{k}", "", "k hat"], ["\\nabla\\cdot", "\\nabla\\cdot #?", "", "divergence"], ["\\nabla\\times", "\\nabla\\times #?", "", "curl"],
     ["\\vec r_u", "\\vec{r}_{u}", "", "r sub u"], ["dS", "\\,dS", "", "d S"], ["d\\vec r", "\\,d\\vec{r}", "", "d r"],
@@ -2769,6 +2935,8 @@ function chipKeys(e, box) {
     else if (e.key === "Enter" && !e.shiftKey && !composing(e) && box === MSG) { e.preventDefault(); e.stopPropagation(); ACTIONS.send(); }
     else if ((e.key === "Backspace" || e.key === "Delete") && !e.metaKey && !e.altKey && !chip.value.trim()) { e.preventDefault(); e.stopPropagation(); dropChip(chip); }
     else if (e.key === "Backspace" && !e.metaKey && !e.altKey && chip.position === 0 && chip.selectionIsCollapsed) { e.preventDefault(); e.stopPropagation(); leaveChip(chip, "before"); }
+    else if ((e.key === "_" || e.key === "^") && !e.metaKey && !e.ctrlKey && chip.selectionIsCollapsed && evalBar(chip, e.key)) { e.preventDefault(); e.stopPropagation(); }
+    else if (e.key === ">" && !e.metaKey && !e.ctrlKey && chip.selectionIsCollapsed && angleVector(chip)) { e.preventDefault(); e.stopPropagation(); }
     return true;
   }
   // Into a chip from the words beside it: the arrow toward it, or Backspace and Delete,
@@ -2861,7 +3029,12 @@ function paintAttach() {
   el.classList.toggle("on", ATT.length > 0);
   paintSend();
 }
-ACTIONS.unattach = (i) => { ATT.splice(Number(i), 1); paintAttach(); focusMsg(); };
+ACTIONS.unattach = (i) => {
+  const [gone] = ATT.splice(Number(i), 1);
+  const q = gone && gone.quote ? QUOTE.list.indexOf(gone.quote) : -1;
+  if (q >= 0) { QUOTE.list.splice(q, 1); paintQuote(); saveDraftSoon(); }
+  paintAttach(); focusMsg();
+};
 MSG.addEventListener("paste", (e) => {
   if (e.target.closest && e.target.closest("math-field")) return;
   const files = pastedFiles(e);
@@ -4164,7 +4337,7 @@ async function openSettings() {
       <input id="nameIn" class="field" value="${esc(firstName())}" placeholder="Your first name" aria-label="Your first name"></div>
     <div class="sec"><div class="t-sec">Tutor</div>
       <div class="cap" style="margin-top:2px">The command this app runs in your vault. It uses your own sign-in.</div>
-      <div class="seg" style="margin-top:8px" role="radiogroup">${[["claude", "Claude"], ["codex", "ChatGPT"]].map(([v, l]) => `<button class="${cfg.host === v ? "on" : ""}" role="radio" aria-checked="${cfg.host === v}" data-act="set-host" data-arg="${v}">${l}</button>`).join("")}</div>${modelRow()}${instructionsRow()}</div>
+      <div class="seg" style="margin-top:8px" role="radiogroup">${[["claude", "Claude"], ["codex", "ChatGPT"]].map(([v, l]) => `<button class="${cfg.host === v ? "on" : ""}" role="radio" aria-checked="${cfg.host === v}" data-act="set-host" data-arg="${v}">${l}</button>`).join("")}</div>${modelRow()}${instructionsRow()}${chromeRow()}</div>
     <div class="sec"><div class="t-sec">Rewards ${S && S.rewards_on ? "on" : "off"}</div>
       <div class="cap" style="margin-top:2px">Badges and the review streak. Ask the tutor to turn them ${S && S.rewards_on ? "off" : "on"}; it is the <span class="mono">rewards:</span> line in learn/me/preferences.md.</div></div>
     <div class="sec"><div style="display:flex;align-items:center;gap:12px"><div style="min-width:0;flex:1"><div class="t-sec">Vault folder</div><div class="cap mono selectable" style="margin-top:2px;word-break:break-all">${esc(cfg.vault || "None")}</div></div><button class="btn neutral" style="flex:none" data-act="choose-vault" data-tip="${key("O")}">Change…</button></div></div>
@@ -4312,7 +4485,7 @@ function modelRow() {
   return `<div class="t-sec" style="margin-top:14px">Model</div>
       <div class="seg" style="margin-top:8px" role="radiogroup" aria-label="Model">${list.map(({ id }) => `<button class="${v === id ? "on" : ""}" role="radio" aria-checked="${v === id}" data-act="set-model" data-arg="${id}">${m.lines[id][0]}</button>`).join("")}</div>
       <div class="cap" id="modelInfo" style="margin-top:8px;color:var(--color-ink-2);text-wrap:pretty">${esc(line)}</div>${cfg.host === "codex" ? `
-      <div class="cap" style="margin-top:4px">Changes start with your next session.</div>` : ""}`;   // Claude Code: said once, under Instructions
+      <div class="cap" style="margin-top:4px">Changes start with your next session.</div>` : ""}`;   // Claude Code: said once, under Chrome
 }
 // Settings > Tutor > Instructions (28 Nov): the short built-in instructions Edison picked in a blind test, or Claude Code's
 // own, one switch away until a week of real lessons says which to keep. Claude Code only; Codex keeps its own.
@@ -4325,9 +4498,27 @@ function instructionsRow() {
   const v = cfg.instructions === "full" ? "full" : "short";
   return `<div class="t-sec" style="margin-top:14px">Instructions</div>
       <div class="seg" style="margin-top:8px" role="radiogroup" aria-label="Instructions">${[["short", "Short"], ["full", "Claude Code's own"]].map(([id, l]) => `<button class="${v === id ? "on" : ""}" role="radio" aria-checked="${v === id}" data-act="set-instructions" data-arg="${id}">${l}</button>`).join("")}</div>
-      <div class="cap" id="instrInfo" style="margin-top:8px;color:var(--color-ink-2);text-wrap:pretty">${esc(INSTR_LINES[v])}</div>
-      <div class="cap" style="margin-top:4px">Changes start with your next session.</div>`;
+      <div class="cap" id="instrInfo" style="margin-top:8px;color:var(--color-ink-2);text-wrap:pretty">${esc(INSTR_LINES[v])}</div>`;
 }
+// Settings > Tutor > Chrome (12 Dec): off unless the learner turns it on, since it reads pages in their own Chrome
+// and adds to every call. Claude Code only (main.js, chromeArgs).
+const CHROME_LINES = {
+  off: "The tutor doesn't open web pages.",
+  on: "The tutor can read pages in your Chrome: any page you name, or one it opens to check a fact, saying which first. It never signs in or submits, and closes its tabs. Needs Chrome open with the Claude extension.",
+};
+function chromeRow() {
+  if (cfg.host === "codex") return "";
+  const v = cfg.chrome ? "on" : "off";
+  return `<div class="t-sec" style="margin-top:14px">Chrome</div>
+      <div class="seg" style="margin-top:8px" role="radiogroup" aria-label="Chrome">${[["off", "Off"], ["on", "Can read pages"]].map(([id, l]) => `<button class="${v === id ? "on" : ""}" role="radio" aria-checked="${v === id}" data-act="set-chrome" data-arg="${id}">${l}</button>`).join("")}</div>
+      <div class="cap" id="chromeInfo" style="margin-top:8px;color:var(--color-ink-2);text-wrap:pretty">${esc(CHROME_LINES[v])}</div>
+      <div class="cap" style="margin-top:4px">Changes start with your next session.</div>`;   // said once, for Instructions and Chrome
+}
+ACTIONS["set-chrome"] = async (v) => {
+  await setCfg({ chrome: v === "on" });
+  document.querySelectorAll('#scrim [data-act="set-chrome"]').forEach((b) => { const on = b.dataset.arg === v; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });
+  if ($("chromeInfo")) $("chromeInfo").textContent = CHROME_LINES[v];
+};
 ACTIONS["set-instructions"] = async (v) => {
   await setCfg({ instructions: v });
   document.querySelectorAll('#scrim [data-act="set-instructions"]').forEach((b) => { const on = b.dataset.arg === v; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); });

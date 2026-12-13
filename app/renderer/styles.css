@@ -1564,6 +1564,11 @@ html.big .home-fox{height:72px}   /* 15 Nov, Edison on the laptop: 72px is "a li
 html.glass .ask-sel{background:var(--glass-float);-webkit-backdrop-filter:blur(30px) saturate(1.4);backdrop-filter:blur(30px) saturate(1.4);border-color:transparent;box-shadow:inset 0 1px 0 var(--glass-edge),inset 0 0 0 .5px var(--glass-rim),0 10px 28px -12px rgba(0,0,0,.35)}
 html.glass .ask-sel:hover{background:linear-gradient(var(--color-selected),var(--color-selected)),var(--glass-float)}
 @media (prefers-reduced-motion:reduce){.ask-sel.on{animation:none}}
+/* Reply on a figure: the box you drag over one part of it (renderer: FIG) */
+.fig-frame{position:fixed;z-index:59;display:none;pointer-events:none;overflow:hidden;border-radius:4px}
+.fig-frame.on{display:block}
+.fig-box{position:absolute;border-radius:4px;box-shadow:0 0 0 1.5px var(--color-ink),0 0 0 9999px rgba(0,0,0,.22)}
+.tutor img.figure,.tutor .mermaid[data-done] svg{cursor:crosshair}
 .ask-quote{display:none;flex-direction:column;gap:8px}
 .ask-quote.on{display:flex}
 .ask-quote .q-row{display:flex;align-items:flex-start;gap:6px}
