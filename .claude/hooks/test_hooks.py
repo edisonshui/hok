@@ -3499,8 +3499,16 @@ section("reply-check: a diagram typed out as text")
 PLAN_12NOV = ("Here's the plan. Five steps:\n\n```\n1. conditional probability \u2500\u2500> 2. independence test \u2500\u2500\u2510\n"
               "          \u2514\u2500\u2500\u2500\u2500\u2534\u2500\u2500> 5. timed table\n3. what ML does \u2500\u2500> 4. overfitting\n```\n\nReady?")
 eq("the 12 Nov plan drawing is found", bool(rc.typed_drawing(PLAN_12NOV)), True)
-eq("it logs as drawing, never holds", [k for k, _ in rc.reply_findings([PLAN_12NOV], command="start")], ["drawing"])
-eq("drawing is not in HOLD", "drawing" in rc.HOLD, False)
+eq("it is found as drawing", [k for k, _ in rc.reply_findings([PLAN_12NOV], command="start")], ["drawing"])
+eq("drawing holds (12 Dec)", "drawing" in rc.HOLD, True)
+SQUARE_12DEC = ("Here's the picture, with the bottom and top edges first.\n\n```\n        <---- top: goes LEFT\n"
+                "     +--------------+\n     |              |   ^\n down|              | up|  right edge: goes UP\n"
+                "     |              |\n     +--------------+\n        bottom: goes RIGHT ---->\n```")
+eq("the 12 Dec square typed with + and - corners is found", rc.typed_drawing(SQUARE_12DEC), "+--------------+")
+eq("its message asks for an SVG figure", "SVG figure" in dict(rc.reply_findings([SQUARE_12DEC]))["drawing"], True)
+eq("a plain-key grid of cells with no arrows is allowed", rc.typed_drawing("```\n+---+---+\n| 1 | 2 |\n+---+---+\n| 3 | 4 |\n+---+---+\n```"), "")
+eq("a SQL result table is allowed", rc.typed_drawing("```text\n+----+-------+\n| id | name  |\n+----+-------+\n|  1 | Kai   |\n+----+-------+\n```"), "")
+eq("a plain-key box in a java block is allowed", rc.typed_drawing("```java\n// +-----+ -> not a drawing here\nint x = 1;\n```"), "")
 GRID = "```text\n\u250c\u2500\u2500\u252c\u2500\u2500\u2510\n\u2502 3\u2502 7\u2502\n\u2514\u2500\u2500\u2534\u2500\u2500\u2518\n```"
 eq("a grid of cells with no arrows is allowed", rc.typed_drawing(GRID), "")
 eq("a mermaid block is allowed", rc.typed_drawing("```mermaid\nflowchart LR\n  A --> B\n  B --> C\n```"), "")
@@ -3740,7 +3748,7 @@ eq("the hook fails open on an unreadable transcript",
 rc.HOLD = DEFAULT_HOLD
 
 section("reply-check: only machinery holds by default; the rest log what they would hold")
-eq("the default holds the machinery, report, two-question and plain-text math checks", rc.HOLD, {"machinery", "report", "questions", "math"})
+eq("the default holds the machinery, report, two-question, plain-text math and text-drawing checks", rc.HOLD, {"machinery", "report", "questions", "math", "drawing"})
 eq("a confidence follow-up is part of the check, not a second question",
    [kind for kind, _ in rc.reply_findings(["Which indexes can you drop for target 13? How sure are you (0, 30, 50, 70, 90, or 100)?"])], [])
 eq("a why-or-why-not follow-up is part of the check",

@@ -132,7 +132,8 @@ SKIP_COMMANDS = {"end", "close", "start", "review"}   # replies shaped by a skil
 KINDS = ("length", "questions", "verdict", "nudge", "machinery", "report", "drawing")
 # `math` joined HOLD on 11 Dec 2026 (Edison: tutor math in the text font, a plain-text "∂" that did not look like
 # the symbol). Replayed over 2,320 logged replies it holds 37 (1.6%), none from 3 to 10 Dec.
-HOLD = {"machinery", "report", "questions", "math"}
+# `drawing` joined HOLD on 12 Dec 2026 (see typed_drawing).
+HOLD = {"machinery", "report", "questions", "math", "drawing"}
 
 # The closing lines of an engineering report: Where, Your check, On you, and a
 # Skills followed paragraph. They come from the global rules for coding work,
@@ -243,7 +244,13 @@ def CODE_BLOCK_FREE(text):
 # corners (a grammar rule, a truth table, "n1 -> solid") is not a drawing either.
 # A plan reached Hok as a broken text drawing on 12 Nov 2026, a month after the
 # rule was written (13 Oct). Replayed over 2,305 logged replies on 12 Nov, it
-# finds the plan graphs and decision trees drawn this way. Logs only.
+# finds the plan graphs and decision trees drawn this way.
+#
+# Corners typed with plain keys count too ("+-----+"), and the check holds since 12 Dec 2026: the tutor drew Green's
+# theorem's square as "+---+" with "<----" arrows, and Edison had to ask for a real figure ("use the actual agent to
+# build a diagram"). Replayed over the 237 untyped or text blocks in every log, it finds 19, all flows, trees and
+# boxes with arrows: the 18 it found before plus that square.
+ASCII_CORNER = re.compile(r"\+-{2,}|-{2,}\+")
 CORNER = re.compile(r"[\u250c\u2510\u2514\u2518\u251c\u2524\u252c\u2534\u256d\u256e\u256f\u2570]")
 TYPED_ARROW = re.compile(r"[\u2500\u2501\-\u2014=]+>|<[\u2500\u2501\-\u2014=]+|[\u2190-\u2193\u27F5\u27F6\u25B6\u25BA\u25BC]|\u251c\u2500")
 TEXT_FENCE = re.compile(r"```[ \t]*(?:text|txt|plain)?[ \t]*\n(.*?)```", re.S)
@@ -253,7 +260,7 @@ def typed_drawing(text):
     """The first corner line of a flow or tree drawn as text, or ''."""
     for match in TEXT_FENCE.finditer(str(text or "")):
         body = match.group(1)
-        corners = [l for l in body.splitlines() if CORNER.search(l)]
+        corners = [l for l in body.splitlines() if CORNER.search(l) or ASCII_CORNER.search(l)]
         if corners and TYPED_ARROW.search(body):
             return corners[0].strip()
     return ""
@@ -468,9 +475,10 @@ def reply_findings(reply, asked=(), learner=None, command=""):
                         "say what happens next in plain words instead." % ", ".join(labels)))
     drawn = typed_drawing(text)
     if drawn:
-        problems.append(("drawing", "The reply types a diagram out as text (\"%s\"). Draw it as a mermaid block "
-                        "instead; box drawing stays only in a picker probe or a grid that lines up cell by "
-                        "cell (diagrams.md)." % drawn[:80]))
+        problems.append(("drawing", "The reply types a diagram out as text (\"%s\"). Draw a math or geometry "
+                        "picture as an SVG figure (brief the demo-builder agent, or draw it per diagrams.md), and a "
+                        "flow or tree as a mermaid block. Box drawing stays only in a picker probe or a grid that "
+                        "lines up cell by cell (diagrams.md)." % drawn[:80]))
     symbols = bare_math(text)
     if symbols:
         problems.append(("math", "The reply writes math as plain text (%s), so it shows in the text font. Put every "
