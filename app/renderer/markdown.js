@@ -175,6 +175,57 @@ function glueMath(el) {
     if (after) { next.nodeValue = next.nodeValue.slice(after[0].length); glue.append(after[0]); }
   }
 }
+// A formula with no place to break, like one wide fraction, still ran past the edge of its bubble or reply (13 Dec,
+// Edison). So each formula wider than the room it has is shrunk to fit, never below 70% of its size, and one still too
+// wide scrolls sideways inside its own line. Inline math is measured by its widest unbreakable piece, display math by
+// its whole width (KaTeX 0.19 names the pieces .katex-base; older versions, .base). The room changes when the window or the plan panel resizes, so each typeset block refits then.
+const FIT_FLOOR = 0.7;
+let fitWatch = null;
+const fitWidth = new WeakMap();
+function roomFor(k) {
+  for (let b = k.parentElement; b; b = b.parentElement) {
+    const cs = getComputedStyle(b);
+    if (cs.display.startsWith("inline")) continue;
+    return b.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  }
+  return 0;
+}
+function fitMath(el) {
+  const ks = [...el.querySelectorAll(".katex")].filter((k) => !k.closest(".kp-key"));
+  if (!ks.length) return;
+  // A bubble is as wide as what it holds, so a shrunk formula would keep its bubble narrow after the window widens.
+  // Each refit starts from full size; nothing paints in between. Then every size is read before any is written.
+  for (const k of ks) { k.style.fontSize = ""; k.classList.remove("kwide"); }
+  const plan = ks.map((k) => {
+    if (!k.dataset.kfs) {
+      // Display math sits on one line, so its pieces add up; inline math breaks between pieces, so the widest counts.
+      const ws = [...k.querySelectorAll(".katex-html > :is(.katex-base, .base)")].map((b) => b.getBoundingClientRect().width);
+      const nat = k.closest(".katex-display") ? ws.reduce((a, b) => a + b, 0) : Math.max(0, ...ws);
+      if (!nat) return null;   // not laid out yet (a hidden pane): measured at the next resize
+      k.dataset.kfs = parseFloat(getComputedStyle(k).fontSize);
+      k.dataset.knat = nat;
+    }
+    return [k, roomFor(k.closest(".katex-display") || k)];
+  });
+  for (const p of plan) {
+    if (!p || !(p[1] > 0)) continue;
+    const [k, room] = p, nat = +k.dataset.knat, scale = Math.max(FIT_FLOOR, Math.min(1, room / nat));
+    if (scale < 1) k.style.fontSize = `${(+k.dataset.kfs * scale).toFixed(2)}px`;
+    if (nat * scale > room + 0.5) k.classList.add("kwide");
+  }
+  if (typeof ResizeObserver === "undefined") return;
+  // Observing an element reports its size once at the start; a width already fitted is skipped, so opening a long
+  // session does not lay out every message a second time. A block taken off the page reports 0 and stops being watched.
+  fitWidth.set(el, el.getBoundingClientRect().width);
+  fitWatch ||= new ResizeObserver((es) => {
+    for (const e of es) {
+      if (!e.target.isConnected) { fitWatch.unobserve(e.target); continue; }
+      const w = e.target.getBoundingClientRect().width;
+      if (w && Math.abs(w - (fitWidth.get(e.target) ?? -1)) > 0.5) fitMath(e.target);
+    }
+  });
+  fitWatch.observe(el);
+}
 async function typeset(el, onMath) {
   if (!el || !needsLibs(el)) { if (el && onMath) onMath(); return; }
   await loadLibs();
@@ -186,6 +237,7 @@ async function typeset(el, onMath) {
       ignoredClasses: ["codeblock", "mermaid", "cash"],
     });
     glueMath(el);
+    fitMath(el);
   }
   if (onMath) onMath();
   const diagrams = [...el.querySelectorAll(".mermaid:not([data-done])")];
