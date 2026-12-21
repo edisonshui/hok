@@ -196,23 +196,27 @@ function fitMath(el) {
   // A bubble is as wide as what it holds, so a shrunk formula would keep its bubble narrow after the window widens.
   // Each refit starts from full size; nothing paints in between. Then every size is read before any is written.
   for (const k of ks) { k.style.fontSize = ""; k.classList.remove("kwide"); }
+  // The natural width is measured at every fit, never kept: the first fit can run before KaTeX's fonts have loaded,
+  // and a width taken in the fallback font stayed 15% short, so a formula that ran past its bubble was never shrunk
+  // (21 Dec, a hidden-window check before 0.2.21).
   const plan = ks.map((k) => {
-    if (!k.dataset.kfs) {
-      // Display math sits on one line, so its pieces add up; inline math breaks between pieces, so the widest counts.
-      const ws = [...k.querySelectorAll(".katex-html > :is(.katex-base, .base)")].map((b) => b.getBoundingClientRect().width);
-      const nat = k.closest(".katex-display") ? ws.reduce((a, b) => a + b, 0) : Math.max(0, ...ws);
-      if (!nat) return null;   // not laid out yet (a hidden pane): measured at the next resize
-      k.dataset.kfs = parseFloat(getComputedStyle(k).fontSize);
-      k.dataset.knat = nat;
-    }
-    return [k, roomFor(k.closest(".katex-display") || k)];
+    // Display math sits on one line, so its pieces add up; inline math breaks between pieces, so the widest counts.
+    const ws = [...k.querySelectorAll(".katex-html > :is(.katex-base, .base)")].map((b) => b.getBoundingClientRect().width);
+    const nat = k.closest(".katex-display") ? ws.reduce((a, b) => a + b, 0) : Math.max(0, ...ws);
+    if (!nat) return null;   // not laid out yet (a hidden pane): measured at the next resize
+    k.dataset.kfs ||= parseFloat(getComputedStyle(k).fontSize);
+    return [k, roomFor(k.closest(".katex-display") || k), nat];
   });
   for (const p of plan) {
     if (!p || !(p[1] > 0)) continue;
-    const [k, room] = p, nat = +k.dataset.knat, scale = Math.max(FIT_FLOOR, Math.min(1, room / nat));
-    if (scale < 1) k.style.fontSize = `${(+k.dataset.kfs * scale).toFixed(2)}px`;
+    // One pixel of slack, and the size rounded down: a formula scaled to exactly its room came out 1 px over after
+    // rounding, and its line showed a scroll bar it did not need (21 Dec).
+    const [k, room, nat] = p, scale = Math.max(FIT_FLOOR, Math.min(1, (room - 1) / nat));
+    if (scale < 1) k.style.fontSize = `${Math.floor(+k.dataset.kfs * scale * 100) / 100}px`;
     if (nat * scale > room + 0.5) k.classList.add("kwide");
   }
+  // Fonts still loading change every width without a resize, so fit once more when they are in.
+  if (document.fonts && document.fonts.status === "loading") document.fonts.ready.then(() => { if (el.isConnected) fitMath(el); });
   if (typeof ResizeObserver === "undefined") return;
   // Observing an element reports its size once at the start; a width already fitted is skipped, so opening a long
   // session does not lay out every message a second time. A block taken off the page reports 0 and stops being watched.
