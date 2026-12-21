@@ -37,7 +37,9 @@ def visible_text(stream: Path):
             ev = json.loads(raw)
         except ValueError:
             continue
-        if ev.get("type") != "assistant" or ev.get("parent_tool_use_id"):
+        # A step that ran a plain script (learn-status.py, the hook tests) has
+        # stdout lines like "0" or "true" that parse as JSON but are not events.
+        if not isinstance(ev, dict) or ev.get("type") != "assistant" or ev.get("parent_tool_use_id"):
             continue
         for block in ev.get("message", {}).get("content", []):
             if block.get("type") == "text":
