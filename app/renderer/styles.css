@@ -1645,6 +1645,15 @@ html.glass .first-run .fr-opt.on{box-shadow:inset 0 1px 0 var(--glass-edge),inse
 .home-fox.away{opacity:0!important;transition:none}
 @media (min-width:1700px){.first-run .fr-head{font-size:40px;letter-spacing:-.022em}.first-run .fr-hello{font-size:44px}.first-run .fr-sub{font-size:17px;line-height:25px;max-width:500px}.first-run .fr-col{width:min(580px,calc(100% - 96px))}}
 .mglue,.katex.knb{white-space:nowrap}   /* a formula and the punctuation touching it wrap as one (markdown.js, glueMath) */
+/* The glue's nowrap is inherited, so a long formula glued to its period could not break inside and ran out of the
+   bubble (13 Dec, Edison: a triple-integral answer ending in "." ran past the right edge of his message). A long
+   formula keeps its own breaks after = and +; the edges between it and its punctuation still belong to the glue. */
+.mglue .katex:not(.knb){white-space:normal}
+/* A formula still too wide at 70% (markdown.js, fitMath) scrolls sideways in its own line instead of leaving the bubble. */
+.katex-display>.katex{max-width:100%}
+.katex-display>.katex>.katex-html,.katex.kwide>.katex-html{max-width:100%;overflow-x:auto;overflow-y:hidden;padding-bottom:.15em}
+.katex.kwide{display:block;max-width:100%}
+.katex.kwide>.katex-html{display:block}
 /* With the plan open the header has less room, and its right side ran under the panel, leaving a sliver of the note
    button (Edison, 10 Dec). The open plan already shows the bricks and the count, so the header drops its "Now", its bricks and its
    own plan button (the panel has one), and the status words shorten with "…" before anything slides out of sight. */
