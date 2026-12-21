@@ -70,7 +70,7 @@ Aim for problems the learner gets right with effort. A string of quick clean ans
 2. Write the problem, then solve it completely in thinking, every move in order. The solution is fixed before posing, so no later hint or verdict can contradict it.
 3. Look for a way around the target: a route to the answer that never uses the idea. If one exists, the problem trains that route instead. Change the problem.
 4. Check that it needs nothing the subject has not taught. If a fact in the problem or the solution is in doubt, run the `fact-checker` before posing (`tutor.md`, *Reliability rules*).
-5. Pose it in chat as free response, standing alone (`tutor.md`, *Self-containment*). Never say which idea, node, or lesson it draws on. Ask for the work, the answer, and a confidence percent (`tutor.md`, *Confidence on every check*).
+5. Pose it in chat as free response, standing alone (`tutor.md`, *Self-containment*). Never say which idea, node, or lesson it draws on. Ask for the work, the answer, and a confidence percent (`tutor.md`, *Confidence on every check*). When the goal is a test that covers several methods, ask him first which method applies and what in the problem tells him, before any work. Grade the pick as its own decision: a right computation after a wrong pick is a mix-up.
 
 The solution goes into no file and no reply before the verdict. During practice the subject's `log.md` shows thinking folded closed, so solving in thinking keeps the solution out of sight.
 
@@ -108,3 +108,20 @@ After a verdict, stop. The learner may ask about the problem. Answer briefly and
 ## Problems from outside
 
 When the learner arrives with a problem from elsewhere (an old exam, homework they could not finish, a file), solve it first and list the nodes any correct solution has to use. From there it is handled like any other problem: hints, grading, the entry, the evidence line, and a retest if it was missed.
+
+## Practice exams
+
+A timed practice exam is the closest evidence to the real test, so its debrief decides what the next sessions teach.
+
+Take it the way the real one runs: the full time limit, no notes, and any time left goes to a checking pass, not to stopping early. Log the minutes used in the session note. On the MATH 241 final review he took the practice finals in about 1.5 of 3 hours with no checking pass (57% and 41%), then used about 2.5 hours on the real final (72.8%) (17 Dec 2026).
+
+Before reading his answers, write a prediction in the session note: for each question, right or wrong, judged from the record alone, and the node that decides it. Then grade. Each question gets a `[practice]` evidence line, with `[cold]` when he answered it unaided.
+
+For each miss, in order:
+
+1. Ask what he was thinking at the first wrong step, before giving the fix. His work shows what he wrote. Only he can say why.
+2. Sort it into a miss type (*Grading*) and name the decision that failed: picking the tool, setting it up, or carrying it out.
+3. Count the sightings: search the evidence log, the misconceptions, earlier practice exams, and any graded tests in *Materials* for the same miss. A third sighting changes the method (`tutor.md`, *Feedback*).
+4. Compare it with the prediction. A miss on a question predicted right means the record over-trusted him. Write one line under *Corrections* naming the evidence that fooled it.
+
+Then show him the misses grouped by the failed decision, most points first, and the reordered next sessions, and wait for his yes. Every miss gets a cold retest on a new problem before the next full practice exam. Keep the debrief to a few minutes per miss: most of the time goes to problems.

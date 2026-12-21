@@ -168,6 +168,7 @@ def load_subjects(vault, now):
             "nodes": read_nodes(record_text, plan_text),
             "notes": read_notes(folder / "sessions", now),
             "events": evidence_events(record_text, note_starts(folder)),
+            "cold": cold_nodes(record_text),
         })
     return subjects, missing
 
@@ -423,6 +424,53 @@ def recall_only(nodes, events):
     ranking."""
     generated = {event["node"] for event in events if event.get("generation")}
     return [node for node in generation_eligible(nodes) if node not in generated]
+
+
+# A cold check is unaided, on a problem that names neither its idea nor its node,
+# among problems on other nodes (`records.md`, *Evidence rule*). Its tag is the last
+# of the tags after the colon that ends the date and source. On the MATH 241 final
+# review, surface integrals were `solid` from a re-derivation of the named node,
+# and the 2024 practice final dropped the dS factor (17 Dec 2026).
+COLD_TAGGED = re.compile(r"^- \d{4}-\d{2}-\d{2}\b[^:→]*:\s*(?:\[(?:gen|final \d+|practice)\]\s*)*\[cold\]")
+# A practice line names its nodes right after its problem number: `[practice] [cold] p3 n4 n6 · ...`.
+COLD_PRACTICE = re.compile(r"\[practice\]\s*\[cold\]\s*p\d+((?:\s+n\d+)+)")
+
+
+def cold_nodes(record_text):
+    """Nodes with a clean cold pass in the *Evidence log*. A line with markers
+    credits its node by the generation allow-list: one marker, `checked` or
+    `solid`, a clean verdict. A `[practice]` line has no marker, so it credits
+    every node it names after its problem number when its verdict, the last
+    segment, is clean: a combined problem passed unaided used each of them."""
+    found = set()
+    for line in section(record_text, "Evidence log").splitlines():
+        if not COLD_TAGGED.match(line):
+            continue
+        segments, marked = line.split("→"), markers(line)
+        if marked:
+            verdict = segments[-2].strip() if len(segments) >= 3 else ""
+            if len(marked) == 1 and marked[0][1] in ("checked", "solid") and clean_verdict(verdict):
+                found.add(marked[0][0])
+            continue
+        named = COLD_PRACTICE.search(line)
+        if named and len(segments) >= 2 and clean_verdict(segments[-1].strip()):
+            found |= set(named.group(1).split())
+    return found
+
+
+def clean_verdict(verdict):
+    """The generation allow-list, after dropping the "no hints" a practice
+    verdict says when it had none (`learn-practice`, step 4)."""
+    verdict = re.sub(r"\bno hints?\b", "", verdict, flags=re.I)
+    return bool(PASS_VERDICT.match(verdict)) and not HELPED_VERDICT.search(verdict)
+
+
+def not_shown_cold(nodes, cold):
+    """Ids of `checked` or `solid` nodes with no clean cold pass, in plan order.
+    When the goal is a proctored test, such a node is not ready, whatever its
+    status. Reported only: it changes no status, reward, or `--due` ranking."""
+    return [node for node in sorted(nodes, key=sort_key)
+            if nodes[node].get("status") in ("checked", "solid") and node not in cold]
 
 
 # ------------------------------------------------------ the review picker (Phase 5)
@@ -2122,9 +2170,11 @@ def brief(subject, subjects, today):
     if works:
         out += ["", "## What works for this learner here", "", works]
     out += ["", "## Nodes", ""]
-    out += ["- %s %s · %s%s" % (node, nodes[node]["name"], nodes[node]["status"] or "no status",
-                                " · checked %s" % nodes[node]["checked"] if nodes[node]["checked"]
-                                and nodes[node]["checked"] not in ("-", "\u2014") else "")
+    warm = set(not_shown_cold(nodes, subject.get("cold", set())))
+    out += ["- %s %s · %s%s%s" % (node, nodes[node]["name"], nodes[node]["status"] or "no status",
+                                  " · checked %s" % nodes[node]["checked"] if nodes[node]["checked"]
+                                  and nodes[node]["checked"] not in ("-", "\u2014") else "",
+                                  " · not shown cold" if node in warm else "")
             for node in sorted(nodes, key=sort_key)]
     rows = {row.get("Id", ""): row for row in table_by_header(section(plan, "Nodes"))}
     out += ["", "## Focus nodes", "",
@@ -2214,6 +2264,23 @@ def dashboard(subjects, today, warnings, openings, state=None, rewards_on=True):
         out += ["> [!question]- %s recall-only" % plural(total, "node"),
                 "> Passed checks, but no generation check yet (`learn/system/records.md`, *Evidence rule*)."]
         out += ["> - " + line for line in shallow] + [""]
+    # Only subjects still in progress: a finished subject has no test ahead for
+    # this to warn about, and listing all 40 of them would bury the live ones.
+    warm, total = [], 0
+    for s in sorted(subjects, key=lambda s: (s["fields"].get("title", s["slug"]).lower(), s["slug"])):
+        if s["fields"].get("status") == "done":
+            continue
+        ids = not_shown_cold(s["nodes"], s.get("cold", set()))
+        if ids:
+            total += len(ids)
+            warm.append("%s: %d of %d checked or solid (%s)"
+                        % (s["fields"].get("title", s["slug"]), len(ids),
+                           len(not_shown_cold(s["nodes"], set())), ", ".join(ids)))
+    if warm:
+        out += ["> [!question]- %s not shown cold" % plural(total, "node"),
+                "> Passed checks, but never unaided on an unnamed problem among other topics; "
+                "for a proctored test that means not ready (`learn/system/records.md`, *Evidence rule*)."]
+        out += ["> - " + line for line in warm] + [""]
     concerns = [row for row in cross_prereqs(subjects) if row["concern"]]
     if concerns:
         out += ["> [!warning]- %s to look at" % plural(len(concerns), "cross-subject prerequisite"),

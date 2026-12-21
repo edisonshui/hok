@@ -3097,6 +3097,52 @@ eq("rewards and review reward lines are identical with and without the tag on re
     status.reward_lines([review_subject(REVIEW_LOG.replace("[gen] ", ""))], datetime(2026, 10, 1).date(),
                         review="03")))
 
+section("cold checks: the [cold] tag, and nodes not shown cold (records.md, *Evidence rule*)")
+eq("a cold pass credits its one node; a gen or final tag may come first",
+   status.cold_nodes(evidence("2026-12-17 s01: [cold] mixed set q2 → a → correct → n1 checked",
+                              "2026-12-17 s01: [gen] [cold] q → a → right → n2 solid",
+                              "2026-12-17 s01: [final 3] [cold] q → a → correct → n3 checked")), {"n1", "n2", "n3"})
+eq("a helped or hedged verdict, a miss, several markers, an introduced marker, or a misplaced tag credits nothing",
+   status.cold_nodes(evidence("2026-12-17 s01: [cold] q → a → right after one pointer → n1 checked",
+                              "2026-12-17 s01: [cold] q → a → correct, a guess → n1 checked",
+                              "2026-12-17 s01: [cold] q → a → wrong → n1 checked",
+                              "2026-12-17 s01: [cold] q → a → correct → n1 checked → n2 checked",
+                              "2026-12-17 s01: [cold] q → a → correct → n1 introduced",
+                              "2026-12-17 s01: q about [cold] → a → correct → n1 checked")), set())
+eq("a clean cold practice line credits every node named after its problem number; a helped one credits none",
+   (status.cold_nodes(evidence("2026-12-17 s02: [practice] [cold] p3 n4 n6 · combine · new setting: q → a → correct, confidence 80%")),
+    status.cold_nodes(evidence("2026-12-17 s02: [practice] [cold] p4 n4 · q → a → correct at rung 2, slip")),
+    status.cold_nodes(evidence("2026-12-17 s02: [practice] p5 n4 · q → a → correct"))),
+   ({"n4", "n6"}, set(), set()))
+eq("a practice line in the skill's own format credits on no hints and not at a rung",
+   [status.cold_nodes(evidence("2026-12-17 s02: [practice] [cold] p6 n5 · recall · new setting: q → a → %s" % v))
+    for v in ("correct, no hints, clean, confidence 80%", "correct, rung 1, clean, confidence 80%",
+              "wrong, no hints, mix-up, confidence 60%")], [{"n5"}, set(), set()])
+eq("the cold tag after [gen] leaves the generation pass and the markers as they were",
+   (status.generation_pass("- 2026-12-17 s01: [gen] [cold] q → a → correct → n1 checked"),
+    status.markers("- 2026-12-17 s01: [gen] [cold] q → a → correct → n1 checked")), (True, [("n1", "checked")]))
+eq("not shown cold: checked and solid nodes with no cold pass, in plan order; planned and introduced never",
+   status.not_shown_cold(GEN_NODES, {"n1"}), ["n2", "n5"])
+COLD_LOG = FALLBACK_LOG.replace("\n\n## Strands", "\n- 2026-09-23 s03: [cold] mixed set q1 → a → correct → n4 checked\n\n## Strands", 1)
+_, cold_full, cold_board = gen_vault(COLD_LOG)
+eq("the Dashboard folds not shown cold into one line per subject, the no-truth node included",
+   (cold_full.returncode, callout_body(cold_board, "question]- 2 nodes not shown cold")[1:]),
+   (0, ["> - Gen: 2 of 3 checked or solid (n1, n2)"]))
+cold_brief = subprocess.run([sys.executable, str(HOOKS / "learn-status.py"), "--vault", str(GEN_VAULT),
+                             "--brief", "--subject", "g"], capture_output=True, text=True).stdout
+eq("the resume brief marks each node not shown cold",
+   [line for line in cold_brief.splitlines() if line.startswith("- n")],
+   ["- n1 Truth · checked · checked 2026-09-22 · not shown cold",
+    "- n2 Mixed review · solid · checked 2026-09-22 · not shown cold",
+    "- n3 Later · planned", "- n4 Other · checked · checked 2026-09-22"])
+done_record = GEN_VAULT / "learn/subjects/g/record.md"
+done_record.write_text(done_record.read_text().replace("status: active", "status: done"))
+subprocess.run([sys.executable, str(HOOKS / "learn-status.py"), "--vault", str(GEN_VAULT), "--quiet"],
+               capture_output=True, text=True)
+eq("a done subject is left off the not shown cold list",
+   "not shown cold" in (GEN_VAULT / "learn/Dashboard.md").read_text(), False)
+gen_vault(FALLBACK_LOG.replace("[gen] ", ""))  # put back the vault the tests below read
+
 ROWS = [{"days": 9, "subject": "g", "id": "n1", "status": "checked", "checked": "2026-09-22", "name": "Truth",
          "evidence": "e1"},
         {"days": 9, "subject": "g", "id": "n2", "status": "solid", "checked": "2026-09-22", "name": "Mixed",
