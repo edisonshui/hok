@@ -37,7 +37,7 @@ For each problem:
 
    `YYYY-MM-DD sNN: [practice] pN <node ids> · <kind> · <setting> setting: <the problem, short> → <their answer, short> → <verdict>, <rung k | no hints>, <miss type | clean>, confidence <c>%`
 
-   The line has no transition marker. A marker would move the node, and practice moves none (`records.md`, *Evidence rule*). A miss of type *wrong idea held* also goes under *Misconception candidates*.
+   Add `[cold]` right after `[practice]` when the problem came after one on another node and the learner had no hints (`records.md`, *Evidence rule*). The line has no transition marker. A marker would move the node, and practice moves none (`records.md`, *Evidence rule*). A miss of type *wrong idea held* also goes under *Misconception candidates*.
 5. End the turn with one line saying to send "next" when ready. Do not tell the learner what was logged, or name a node id or status: the verdict is the whole report. Answer questions about the problem until they do (`practice.md`, *Between problems*).
 
 Every multiple-choice rule in `tutor.md` stays unused here: practice problems are free response.

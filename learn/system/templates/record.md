@@ -49,6 +49,10 @@ goal_met:
 
 *(Promoted from session-note candidates when seen twice or confirmed. Format: `- [ ] <misconception> — surfaced YYYY-MM-DD sNN; evidence; status open / resolved YYYY-MM-DD (evidence)`.)*
 
+## Recheck list
+
+*(One line per rule the learner wrote after a third sighting of a miss, in their words: `- <rule> · check: <how to catch it> · catches: <the miss> · sightings: <dates and sources>`. Drilled under time.)*
+
 ## Evidence log
 
 *(Append-only. `YYYY-MM-DD sNN: <asked> → <answered> → <verdict> → nN <status>`.)*
